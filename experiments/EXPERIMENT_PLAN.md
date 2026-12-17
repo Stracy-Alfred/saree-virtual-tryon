@@ -1,0 +1,104 @@
+# Saree feasibility experiment plan
+
+Version EXP-0.1, 2026-12-06. **AI feasibility design only: no participant-photo collection, model installation/download or AI experiment has been executed.** The separately approved local H01–H12 synthetic contract harness is implemented and documented in [progress](../docs/PROGRESS.md). Read [AGENTS](../AGENTS.md), [PRD](../docs/PRD.md), [workflow](../docs/ENGINEERING_WORKFLOW.md) and [progress](../docs/PROGRESS.md) first. This study remains a disposable research proposal, not a selected product architecture or validated AI environment.
+
+## Approved boundaries and decision to test
+
+The owner confirmed a **single freshly captured undraped saree photograph as the primary commercial objective**. Optional guided photographs are an experimental comparison. Start with Nivi-style draping, cotton and silk, and a small diverse group of consenting adults. These boundaries do not limit eventual product scope. Slower/lower-resolution diagnostics are allowed; identity, proportions, original textile fidelity, natural realism and commercial 5–7-second end-to-end requirements remain unchanged. Original PRD bytes remain authoritative and unmodified.
+
+Question: can either eligible configuration preserve the actual person and observed fabric in a plausible Nivi photograph, and does extra capture improve the same multi-reference candidate? This study can reject a configuration or justify further research. It cannot prove population reliability, exact fit, commercial licensing, full-resolution quality, retail economics or tablet end-to-end latency. Unseen fabric cannot become verified evidence through a convincing generated image.
+
+## Protocol ownership and evidence
+
+| Specification | Canonical content |
+|---|---|
+| [Capture and dataset](CAPTURE_DATASET_SPEC.md) | Capture checklist, source/retake counts, split/reference mapping, consent/lifecycle proposal, private manifests and twelve validation fixtures |
+| [Evaluation](EVALUATION_SPEC.md) | Exact smoke/holdout ordering, sixteen human controls, rubric, pair denominators, gates, futility/incident rules and reporting |
+| [Pipelines and resources](PIPELINE_RESOURCE_SPEC.md) | Candidate contracts, pinned public artifact metadata, rights/environment blockers, proposed settings, storage/time/cost ceilings and teardown |
+| [Published research](../research/FEASIBILITY_REVIEW.md) | Earlier evidence review and joint-requirement gaps; new candidate/source evidence is in the resource specification |
+
+These documents define one protocol. Candidate aliases P1/P-FASHN and P2/P-FLUX are equivalent. The evaluation specification owns exact slot ordering; capture owns source identifiers/lifecycle; resources owns artifact eligibility and execution ceilings. A conflict stops the affected step for resolution; it does not permit choosing the convenient interpretation. Record final protocol/configuration hashes before any holdout exposure. All numerical settings below are proposed research screens pending approval, not measured or owner-approved product thresholds.
+
+## Dataset and baseline comparison
+
+Propose **eight adults and eight physical sarees**, four cotton and four silk. Two people × two sarees give four calibration pairs. Six different people × six different sarees give 36 locked holdout pairs, eighteen per material. Both people and sarees are disjoint between splits; no training/fine-tuning. Small convenience sampling cannot support population or fairness claims.
+
+Collect only after consent, storage/deletion controls and collection approval: eight person photos, eight undraped overviews, sixteen guided border/pallu photos and sixteen evaluation-only worn references: **48 accepted required photos**. At most two retakes per required slot gives 144 required attempts; up to eight optional colour checks gives a maximum of 152 capture attempts. Verify camera-native originals have long edge ≥3000px, short edge ≥2000px, ≤12,000,000 pixels and ≤10MiB per file before collection, or revise the original/derivative budget first. Worn references cover all four calibration pairs and twelve balanced holdout pairs; the other 24 holdout pairs have weaker physical-drape evidence and are reported separately. No public dataset is assumed to represent this task or downloaded. Real person and physical-textile sources are the ground truth; worn references are imperfect physical comparators, never generator inputs.
+
+S1 uses person + one overview. G3 adds border and pallu photos of that same fabric to that same overview. Freeze the overview before extra capture; no improved overview, catalogue/worn input, stitched panorama, hidden manual reconstruction or best-seed selection. Reviewers see equal full garment evidence across arms, while generators receive only their assigned views. Capture adds time outside submission-to-result latency; measure that burden separately.
+
+| Candidate baseline | Why test / why it may fail | Core allocation |
+|---|---|---:|
+| P1: FASHN v1.5 proposed parser-free variant | Compact garment-conditioned baseline; saree topology and flat-lay suitability unproven. Stock parser chain is restricted; removing all parser imports/dependencies/calls needs independently reviewed implementation and rights checks. No material-text conditioning, so cannot alone validate all requirements. | S1 only: 4 calibration + 36 holdout pairs × 2 seeds = 80 |
+| P2: FLUX.2 klein **4B distilled** native multi-reference editor | Generic editing baseline tests native extra references; not evidence of saree, identity or exact-textile suitability. Separate review covers code, packaged encoder/tokenizer/VAE and checkpoint lineage. Do not substitute NC 9B or another variant. | S1 and G3: 40 pairs × 2 arms × 2 seeds = 160 |
+
+Two seeds are 101 and 202, one output each. **240 core slots = 24 calibration + 216 holdout**. Twelve smoke jobs are a subset of calibration, not extra. Optional P2 S1 material-label ablation uses four calibration pairs × absent/wrong label × two seeds = sixteen additional slots, compared against existing correct-label outputs. **Maximum 256 generation slots**, including smokes and ablations, with no automatic retries or replacement runs. Failed/blocked/not-run slots remain accounted. P1 cannot receive G3; a new collage/adapter would be a separate confounded experiment requiring a revised plan.
+
+P2 within-model S1/G3 paired differences test extra views. P1 S1 versus P2 G3 changes model and views and cannot isolate a capture effect. Sixteen human-only controls include true worn photographs, unchanged-person, wrong-person/wrong-saree and altered-textile panels; twelve calibration input-degradation fixtures test admission/uncertainty without GPU generation. Neither is an additional photograph or model-generation allocation.
+
+## Quality and stopping decisions
+
+Three independent human raters score identity, natural skin/appearance, body/pose, observed textile, border/pallu, colour, Nivi/material, anatomy and photographic integration. Preserve independent records; an additional independent adjudicator resolves evidence-based disagreements. Participant self-recognition is also required for an output's approval; unavailable/uncertain recognition leaves it unapproved. No biometric model or face-embedding service is required. The [evaluation rubric](EVALUATION_SPEC.md#independent-human-review-and-anchored-rubric) defines 0–4 anchors and unassessable status; copied face pixels or global similarity cannot certify garment or body fidelity.
+
+An output passes only with every dimension ≥3, assessable relevant evidence, same-person recognition and no confirmed/pending critical defect. A pair passes only if **both seeds pass**. Proposed locked gate per candidate/arm:
+
+- At least **30/36 pairs**, **15/18 in each material**, **4/6 for each person and each garment**, and **10/12 actual-worn-reference pairs** approved.
+- At least **69/72** scheduled jobs technically complete within the harness deadline; no silent denominator exclusions.
+- **Zero critical identity, skin/body, observed-design, severe-anatomy, unauthorised-transformation or privacy/rights defects**, including rejected outputs. Minor integration defects never excuse altered identity or textile.
+
+Only eligible S1 success can support the primary single-photo research hypothesis. G3-only success is a useful limitation finding. Missing evidence produces BLOCKED/INCOMPLETE; completed failed screens produce hypothesis failure. Passing this small screen means conditional further research, never commercial GO. P1's unsupported material conditioning remains a separate capability gap even if images pass visual screening.
+
+One suspected critical defect or unexpected harness/OOM/privacy/rights/cap failure hard-pauses dependent work for investigation. Ordinary noncritical rejection is recorded; calibration and per-person holdout checkpoints stop expansion when declared thresholds become mathematically impossible. No retuning an exposed holdout, seed shopping, waiver or hidden rerun. A scientific change needs a new protocol and fresh holdout before a new generalisation claim. Exact recovery and withdrawal handling are in the evaluation specification.
+
+## Minimum proposed resources and limits
+
+No verified minimum exists yet. The smallest **proposed test envelope** is one CUDA L4-class 24GB GPU, four physical CPU cores, 32GiB host RAM and 80GiB private workspace, serial jobs and one model resident. Fit is unverified, especially four-reference inference/offload. The laptop's integrated GPU and 16GiB RAM do not demonstrate suitability. A read-only free-space observation during design was 42,779,578,368 bytes (39.84GiB); it does not fit the proposed workspace. No laptop weights/cache installation is proposed.
+
+Published allowlisted weights total about 18.259GB decimal (17.005GiB), plus small configs/tokenizer files. The 80GiB allowance covers weights, partial/cache coexistence, runtime, private captures/outputs, scratch and 16GiB reserve. Dependency/container sizes remain unresolved hard preflight items. Proposed network acquisition cap: 36GiB including dependencies/retries. All figures are planning estimates or published artifact metadata, not local payload verification.
+
+Propose diagnostic 576×864 canvases, bf16, P1 source sampler settings and P2 distilled four-step/guidance-1 settings specified in resources. Preserve actual delivered dimensions. Do not upscale and claim high-resolution fidelity. Deadline is 120 seconds admission-to-saved/validated output per slot; loading is separately measured. Commercial E2E is **not measured** without a real tablet/network/visible-result path.
+
+Illustrative compute planning is four allocated hours, with **12 cumulative allocated hours maximum** and **$25 maximum cloud-resource expenditure**, split into $20 compute and $5 other charges. Current official Modal L4/CPU/RAM list-rate arithmetic gives $1.185984/hour before region/fees/tax; twelve hours gives $14.231808, not a quote. The actual all-in compute rate must be ≤$1.6667/hour for twelve hours, or time must be reduced. Unknown charges block approval. 256 jobs at the full timeout plus two setup/cleanup hours total 10.533 hours before additional loads/delays; completion is not guaranteed. Release paid compute during long reviews and count all reacquisition/load/idle charges. Billing alerts alone cannot enforce a ceiling: tested provider controls or explicit acceptance of residual overrun risk are required before spending.
+
+This cap excludes labour, participant compensation, garments, capture equipment and secure local storage. Three raters reviewing 256 generated outputs at an illustrative 2–3 minutes each need **25.6–38.4 aggregate hours**, plus controls, training, participant review and adjudication. Minimum staffing therefore includes a consent/data custodian, operator, three qualified independent raters and an independent adjudicator; approved role combinations must preserve independence. Use an existing suitable camera, diffuse light and secure capture space; no purchase is authorised.
+
+## Ordered execution proposal and next approval gate
+
+| Stage | Prerequisites and verification before the next stage |
+|---|---|
+| 0. Verify branch prerequisites | For the independent synthetic slice verify rules, local Python, task-owned path/free-space limits and owner implementation approval. Separately close component/licence/provenance, immutable bindings, hashed environment/footprint and device route before model-dependent installation or execution. Public metadata preflight may continue alongside the approved synthetic slice; neither bypasses the other's gates. |
+| 1. Owner implementation packet | Approve the independent synthetic contract slice below first. Before model-dependent work separately approve exact artifacts/install/download allowance, rubric, staffing, data/consent/lifecycle and resource/processor/region/caps. Approve optional material ablation explicitly. No permission inferred from design approval. |
+| 2. Synthetic safety checks | Only after implementation permission: first metadata/consent/leakage, manifest/clock/slot accounting, simulated budget, subprocess cancellation and synthetic-file deletion. Image decode, parser equivalence/import exclusion, actual GPU teardown and device-specific resource tests additionally require their reviewed environment/artifacts and approvals; passing a mock cannot clear them. Failures stop dependent work. |
+| 3. Consented capture and lock | Only after collection/privacy permission and verified controls. Acquire calibration then holdout sources; immutable private hashes/IDs and reference-only segregation. No images, names, private manifests or identifying review records in Git, public tools or ordinary logs. |
+| 4. Runtime and calibration | Approved payload hashes, offline/allowlisted loading, measured RAM/VRAM/disk, evaluator controls, twelve input fixtures, twelve smoke cells then remaining calibration/optional ablation. Freeze selected config and exact job list; independent check and owner holdout gate. |
+| 5. Locked holdout | Execute only supported predeclared cells, checkpoint every six-pair person block, blind and adjudicate reviews, account for all failures/unavailable observations. Stop/release compute while reviewing. No holdout tuning. |
+| 6. Closeout | Reconcile costs/resources, secure deletion and teardown evidence, signed result/incident ledger, privacy-safe aggregates and independent review. Ask owner whether evidence warrants the next research stage. |
+
+**Approved implementation scope:** the disposable local synthetic contract harness, independent of unresolved model execution prerequisites. Public metadata/licensing research remains authorised. The implemented and tested check families are:
+
+| Contract check ID | Proposed implementation and actual verification required |
+|---|---|
+| H01 input schema | Accept valid opaque S1/G3 records; reject wrong/missing view count/order and unsupported P1 G3. Synthetic handles/metadata only, not image decoding. |
+| H02 allowed source roles | Attempt to condition S1 with G3 details, worn references and evaluator annotations; reject each leak before invocation. |
+| H03 consent | Missing, revoked, expired or wrong-purpose synthetic consent blocks admission; subject withdrawal marks started dependent mock jobs cancelled and prevents planned dependents from starting. The caller must propagate cancellation to its task. No claim of legally sufficient real consent or cancellation of model/provider work. |
+| H04 immutable provenance | Mutate a synthetic source after hashing; detect mismatch; preserve original attempt IDs and fail instead of overwrite. |
+| H05 splits and matrix | Generate and inspect the declared 4/36 pairs, exact worn-reference mapping, fixed ordered 240 core slots and sixteen optional ablations; reject duplicate IDs, overlap and forbidden reference roles. No image generation. |
+| H06 attempt accounting | Inject failed, blocked and unfinished jobs; preserve denominators/status and prevent automatic replacement seed/retry. |
+| H07 deadline and cancellation | Run a task-owned synthetic child process with a short deadline; verify timeout, process exit and linked failure record. A mock cancellation does not verify GPU/provider teardown. |
+| H08 resource admission | Reserve caller-supplied conservative per-task seconds/cents/bytes/job amounts cumulatively; deny when the next reservation would cross a cap; unknown values fail closed. The caller must include worst-case completion and cleanup in reservations. No price estimation or provider billing guarantee. |
+| H09 failure recovery | Inject a write/job failure; stop dependent expansion, retain failed-step evidence, record root cause/recheck before resumption. |
+| H10 synthetic deletion | Create a bounded source/derived tree in a fresh task-owned temporary directory; traverse lineage and verify removal. Refuse targets outside that directory. This does not prove erasure on capture devices/cloud/SSDs. |
+| H11 safe records | Inject a fabricated payload marker and verify the allowlisted safe-record boundary rejects payload fields without echoing them. No file logger or production log pipeline is implemented. |
+| H12 honest report | Produce deterministic planned/attempted/status/pending counts with `NOT_ASSESSED` and `NOT_MEASURED`; there is no simulated AI/quality decision. |
+
+This scope was implemented using the existing Python interpreter and standard library only. No dependency install, model import, photo, external request, credential or service was used. Code and tests are in `experiments/harness/` and `tests/experiment_contract/`; fresh fabricated-file workspaces are capped at 32MiB. Independent review and measured test results are recorded in PROGRESS. Approval does not authorise later model/dependency installation, data collection or GPU execution.
+
+Contract APIs accept caller-supplied trusted manifest/policy records and fabricated bytes. Their `synthetic` flag does not determine whether bytes contain personal data. The experiment-specific protocol pins this first study's P1/P2 candidates, Nivi materials and arms; generic input contracts remain policy/capability driven. Ledger reservations enforce cumulative declared amounts only, not estimates, consent laws, or billing. Workspace deletion removes files from a private temporary directory but cannot guarantee secure erasure, cloud/device deletion, OS isolation or race safety. `safe_log_record` is only a field allowlist helper; no real logging pipeline exists.
+
+Proposed owned paths for that later task: `experiments/harness/` and `tests/experiment_contract/`, plus necessary progress/traceability entries; no runtime/backend/frontend/application structure. Use the already working local Python interpreter and its standard library in an isolated research tool, not as a permanent stack choice. No install, model import, real photograph, external request, credential or service. Proposed test-artifact cap 32MiB in a fresh task-owned temporary directory, one short-lived child at a time and no paid cost; verify free space/interpreter and cleanup before and after. All twelve check families require relevant actual tests and failure injection, then fresh independent review. No such code or tests exist yet. Approval of this slice does not authorise later dependency/model installation, data collection or GPU execution; full rights/environment/data/compute preflight still gates those stages.
+
+For later execution choose between an available private/borrowed suitable GPU (availability, device and costs unverified) and a named temporary cloud worker (transfer/processor/region and billing risks). The capture document's local-only consent proposal does **not** permit cloud processing. A cloud route requires an explicitly approved amended participant notice, transfer/deletion procedure and processor terms before collection/upload; otherwise use the approved local route or remain blocked. Retaining research originals beyond a product session requires a separately approved experimental exception; the proposed 30-day maximum is not enacted policy. Blouse/underlayer compatibility and uncertainty presentation also require approval before capture.
+
+## Evidence status
+
+Published model capability/size/licence statements and official pricing are linked with revisions and access limitations in the resource specification. All study counts, thresholds, resource envelopes, costs and human-time numbers are proposals or arithmetic estimates. No generated output, measured latency, confirmed environment, commercial rights clearance, deletion test or acceptance result exists. The [progress record](../docs/PROGRESS.md#detailed-experiment-design-checklist) records actual documentation inspections and independent review separately from these future execution steps.

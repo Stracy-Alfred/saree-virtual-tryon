@@ -1,0 +1,7 @@
+# Preserve the approved specifications byte-for-byte across platforms.
+/docs/PRD.md -text
+/docs/REQUIREMENTS.md -text
+/experiments/EXPERIMENT_PLAN.md -text
+/experiments/CAPTURE_DATASET_SPEC.md -text
+/experiments/EVALUATION_SPEC.md -text
+/experiments/PIPELINE_RESOURCE_SPEC.md -text

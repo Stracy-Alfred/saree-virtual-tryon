@@ -1,0 +1,11 @@
+# Local credentials and Python bytecode
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+
+# Local browser evidence and private test inputs
+/.playwright-mcp/
+/mvp/static/person.jpg.jpg
+/mvp/static/saree.jpg.jpeg
