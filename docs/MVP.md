@@ -55,6 +55,8 @@ Open **http://127.0.0.1:8000** and verify that Genlook shows a setup state with 
 
 The server sends the normalized customer JPEG directly to Genlook with `crop=false` to request the original framing. It then submits the temporary image ID with the normalized undraped saree JPEG as multipart bytes for a one-shot product. It polls generation status within a best-effort 90-second diagnostic budget covering the full provider exchange. The project retains its 5–7-second end-to-end target. The adapter makes one generation submission per request. After a timeout, check the Genlook dashboard before submitting again, since the remote job may still complete and use a credit. [Customer image upload](https://genlook.app/docs/tryon-api/endpoints/upload-image) · [Try-on request](https://genlook.app/docs/tryon-api/endpoints/create-try-on) · [Generation status](https://genlook.app/docs/tryon-api/endpoints/generation-status)
 
+The Genlook request uses the documented product description to ask for preservation of the visible textile and the person's appearance. **Saree reference details** lets an operator add only garment details verified in the selected photograph. Leave unknown fields blank. Select an absent border only when the whole corresponding edge is visible, and identify the physical edges relative to the pallu as prompted. Replacing the saree resets its details, and changing a detail requires renewed consent. Genlook receives the existing image inputs and a bounded description. Exact fidelity still requires review against the reference. [Product description contract](https://genlook.app/docs/tryon-api/endpoints/create-try-on)
+
 The server allows HTTPS result URLs on two exact hosts: `storage.googleapis.com`, shown in the API documentation, and `genlook-cabin.storage.googleapis.com`, observed on the completed generation in Genlook's dashboard. The API key stays on requests to the Genlook API, and the result fetch rejects redirects. It accepts bounded JPEG or PNG responses and validates them with the existing image decoder before returning a same-origin preview. The local app keeps its copies of uploads and results in memory. [Generation status](https://genlook.app/docs/tryon-api/endpoints/generation-status)
 
 Genlook retains uploaded customer images and results under the account's configured retention, which defaults to seven days. Genlook documents a seven-day default lifetime for the one-shot garment product. Reset clears the local session. A remote request may still complete, and targeted provider deletion requires a linked external user ID. This MVP relies on the account's expiry settings. Review retention and deletion before approving participant or customer uploads. [Privacy policy](https://genlook.app/privacy#5-data-retention) · [Product lifetime](https://genlook.app/docs/tryon-api/products) · [Customer deletion](https://genlook.app/docs/tryon-api/endpoints/delete-customer)
@@ -103,3 +105,69 @@ python -B -m tests.mvp.playwright_server --port 8001
 ```
 
 Run the exported `runMvpFlow(page, { baseUrl, personPath, sareePath })` from the [Playwright workflow](../tests/mvp/playwright_flow.js) in a local Playwright session. Pass `http://127.0.0.1:8001/` and two approved local JPEG or PNG paths. The workflow checks the mock-server notice before uploading, uses a disposable page, verifies consent, both previews, generation, download, error display and clearing the session, then closes the page. Restart the fixture before retrying an interrupted workflow and stop it when finished. Keep photo paths out of source, traces and screenshots.
+
+Add `--require-reference-notes` to the fixture command and `referenceNotes: true` to the flow options to verify that photo-detail selections reach the mocked Genlook multipart product description. This is a request-path test and makes no provider call.
+
+For private visual comparison, run `python -B -m mvp.fidelity.comparison --help`. Supply the same saree reference and operator-verified genuine generation files. The viewer keeps the files local and distinguishes provider timing from browser timing. If a candidate file is unavailable, it leaves that panel pending.
+
+## Optional saree fidelity screening
+
+[`mvp.fidelity`](../mvp/fidelity/evaluator.py) compares local, decoded RGB textile patches. It is a standalone experimental API. Generation, consent and browser delivery continue through the existing route. Start with the [fabricated controls and corruptions](../tests/fidelity/fixtures.py).
+
+```powershell
+python -B -m unittest discover -s tests/fidelity -v
+```
+
+Construct `RegionPair` records for `edge_a`, `edge_b`, `body`, `pallu` and `pleat`, then call `evaluate(reference_rgb, generated_rgb, pairs)`. Pass caller-decoded, detached Pillow RGB images. Each `Crop` uses half-open pixel coordinates and optional counterclockwise quarter turns. For edge strips, place the physical outer edge at the top with the textile interior below it. Identify edges relative to the pallu, then match the same visible length and physical depth in both photos. Use a readable body pair to corroborate that the inside of each strip is body fabric. Mark `registered=True` only when region identity, local scale, orientation and capture quality are verified. Set `colour_calibrated=True` only with comparable colour and exposure evidence. Omit hidden regions. Keep annotated boxes inside fabric, away from the body, blouse, background and fold shadows.
+
+The report contains an outcome, category scores, reason-coded findings with both image boxes, and measured region comparisons. `100` means the assessed category passed these screening checks, `50` means complete measured evidence raised a warning, and `0` means a rejection. `None` means insufficient evidence to score. Any unassessed category blocks an overall pass. Category scores are an ordinal screening scale with synthetic thresholds. Registered-patch differences can still be caused by residual warp, lighting, aliasing or compression. Fine or low-contrast borders and motifs can be missed. The harness measures visible texture contrast, and physical fabric composition or true drape remain outside its measurements. [Evaluation correspondence and calibration](../experiments/EVALUATION_SPEC.md#supporting-measurements-and-timing)
+
+[`build_conditioning_brief`](../mvp/fidelity/conditioning.py) can draft an optional description from human-reviewed reference observations. It describes absent borders or motifs only for fully readable source regions and leaves unknown observations in the review record. A future approved generation comparison needs the identical input bytes and settings, blinded ratings on common mapped regions, and separate counts for lost visibility, failed outputs and latency. The draft helper has made zero requests and its effect on generated fidelity has not been measured. [Genlook request schema](https://genlook.app/docs/tryon-api/endpoints/create-try-on) · [Visual garment conditioning in IDM-VTON](https://arxiv.org/abs/2403.05139)
+
+Edge evidence now reports depth, offset, and coverage across eight lanes of the strip. Weak, displaced, interrupted, or lighting-like bands can require review. The optional motif-size comparison requires at least two uniquely matched complete chromatic components under verified local scale. Its warnings describe visible size or occupied-pixel differences. A textured fibre, repeated motif and physical deformation can produce similar pixel evidence. Set `RegionPair.visibility` to `partial`, `occluded` or `unavailable` when either side lacks full evidence. The evaluator also abstains if substantially the same crop is assigned to pallu and pleat.
+
+### Blind human annotation
+
+1. Keep the consent and provenance record in restricted local storage. Present pseudonymous pair IDs, independently reviewed geometry and comparable viewing conditions. Keep disjoint physical edge, body, pallu and pleat identities even when folds bring them near one another.
+2. Assign independent human reviewers. Tell them which image is the reference, but hide provider and arm metadata, prior scores, peers' observations and the evaluator's results. Each reviewer records per-image `PanelObservation` records inside an `IndependentReview`. Only geometry, visibility and capture-quality flags go to `evaluate`.
+3. For each edge record presence, attachment, colour, width as a fraction of comparable local depth, and continuity. For body, pallu and pleat record observed artwork, motif density, occupied cells of the canonical 3×3 grid, size as a fraction of matched span, and visible texture. Record main and contrast colours per region. Omit any field without sufficient evidence. Hidden cloth cannot establish absence.
+4. Lock each review before reconciliation. [`reconcile_reviews`](../mvp/fidelity/annotation.py) requires at least two distinct reviewer records for the exploratory comparison and returns per-field agreement or abstention. A reviewer ID alone supplies no evidence of independence. The frozen study retains its separate three-reviewer and adjudication requirements. Compare locked human findings against the evaluator per region and category. Report disagreements, missing visibility and unscored fields alongside any error counts. [Frozen review procedure](../experiments/EVALUATION_SPEC.md#independent-human-review-and-anchored-rubric)
+
+Run the [fixed synthetic challenge matrix](../tests/fidelity/test_challenge_matrix.py) with `python -B -m tests.fidelity.test_challenge_matrix`. Its truth labels stay in the tests. It counts warnings separately for controls and planted changes. [Measured results and missing real evidence](PROGRESS.md#parallel-fidelity-evaluation)
+
+### Run the local fidelity workbench
+
+From the project root in PowerShell, create a fabricated image pair and open it with its geometry. Select **Run evaluation** to see the planted extra border and export the report. The command also writes the evaluator's actual result to `report.json`.
+
+```powershell
+$demo = Join-Path $env:TEMP ('saree-fidelity-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+python -B -m mvp.fidelity demo --directory $demo
+python -B -m mvp.fidelity gui (Join-Path $demo 'reference.png') (Join-Path $demo 'generated.png') --geometry (Join-Path $demo 'geometry.json')
+```
+
+Run `python -B -m mvp.fidelity gui` to choose a different consented local pair. Drag region boxes, use **100%** and the scrollbars to inspect oriented original pixels, and mark registration, lighting, and visibility only where supported. Export geometry for reuse with the exact same ordered image pair. The **Blind review handoff** saves only the pair ID and pending status. Provide the reviewer the exact images through approved local storage and share a separate geometry file only when needed. Keep human labels and private reports out of the repository.
+
+Open a separate reviewer window. Use a distinct reviewer number and file for each reviewer. **Save / revise review** writes validated labels, confidence and explanations. **Reopen saved review** reloads the current revision. **Export saved labels** writes the structured labels to a new JSON file. Region boxes can be exported separately from labels. Neither the review window nor its label file carries the evaluator's results.
+
+```powershell
+python -B -m mvp.fidelity review (Join-Path $demo 'reference.png') (Join-Path $demo 'generated.png') --geometry (Join-Path $demo 'geometry.json') --reviewer 1 --review-file (Join-Path $demo 'review-1.json')
+```
+
+For a headless run, replace `gui` in the first example with `evaluate`. The command prints category evidence, confidence, warnings and abstentions as JSON. `--output` writes to a new JSON file. `save-review` and `export-review` support scripted label persistence. `evaluate --review-file … --reviewer …` reports the local review's status independently of the evaluator. Use `python -B -m mvp.fidelity --help` for all commands. The program evaluates one local pair at a time. A submitted human review is separate from formal study adjudication.
+
+### Manage a local validation dataset
+
+Use **Datasets** in the local workbench or run `python -B -m mvp.fidelity dataset`. Create a **real** or **synthetic** manifest outside Git and choose **Add pair** for each ordered reference/generated image pair. Enter the split and record verified consent and provenance for real images. The manifest refers to existing files. **Check status** detects missing, invalid, or changed files. **Edit pair** attaches separately exported region geometry. **Remove entry** leaves originals and review history in place.
+
+Select a pair and open **Blind review** with a distinct pseudonymous reviewer number. Enter regional facts and **Edit category labels**, then save. Repeating a save creates an immutable revision. Importing an exported review checks the exact ordered image pair. Use **Metrics** to evaluate one split and **Failure gallery** to open a selected case locally. Use distinct garments and participants across calibration and holdout where feasible. Exact-byte duplicates are blocked across the active manifest, but re-encoded photos and shared participants still need human curation. Keep calibration examples out of later holdout runs.
+
+The report compares firm evaluator decisions with agreed, assessable category labels from at least two independent reviewers. Blank drafts do not contribute. Low-confidence category opinions remain unassessable, and warnings, abstentions, and missing predictions are counted separately. Precision, recall and F1 are conditional on firm comparisons. The coverage and positive detection rates show where uncertainty reduces usable comparisons. Subgroups with fewer than five distinct firm comparisons receive no rank. Exported reports contain local identifiers and evidence but omit image paths, reviewer IDs and private notes. **Open report** displays a validated saved snapshot.
+
+```powershell
+$validation = Join-Path $env:TEMP ('saree-validation-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+python -B -m mvp.fidelity dataset-demo --directory $validation
+python -B -m mvp.fidelity dataset --manifest (Join-Path $validation 'dataset.json')
+python -B -m mvp.fidelity dataset-evaluate (Join-Path $validation 'dataset.json') --split holdout --output (Join-Path $validation 'holdout-report.json')
+```
+
+The demo contains four fabricated pairs and zero human reviews. It exercises registration, split selection, evaluation and report export. No evaluator threshold was tuned for Phase 2. [Measured Phase 2 evidence](PROGRESS.md#phase-2-dataset-validation)

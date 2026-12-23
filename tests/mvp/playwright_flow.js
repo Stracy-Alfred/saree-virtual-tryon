@@ -1,6 +1,6 @@
 "use strict";
 
-async function runMvpFlow(browserPage, { baseUrl, personPath, sareePath }) {
+async function runMvpFlow(browserPage, { baseUrl, personPath, sareePath, referenceNotes = false }) {
   const local = new URL(baseUrl);
   if (local.protocol !== "http:" || local.hostname !== "127.0.0.1" ||
       local.username || local.password || local.pathname !== "/" || local.search || local.hash) {
@@ -40,6 +40,7 @@ async function runMvpFlow(browserPage, { baseUrl, personPath, sareePath }) {
     check(await locate("download").getAttribute("href") === null, "Clear session retained a download URL.");
     check(!await locate("consent").isChecked(), "Clear session retained consent.");
     check(await locate("generate").isDisabled(), "Clear session left generation enabled.");
+    if (referenceNotes) check(await locate("body-colour").inputValue() === "", "Clear session retained reference details.");
   };
 
   try {
@@ -66,6 +67,16 @@ async function runMvpFlow(browserPage, { baseUrl, personPath, sareePath }) {
     check(declined.status === 400 && declined.error.includes("Confirm permission"),
           "The backend did not enforce consent.");
 
+    if (referenceNotes) {
+      check(status.reference_notes === true, "The app did not advertise Genlook reference details.");
+      await locate("reference-details").locator("summary").click();
+      await locate("consent").check();
+      await locate("body-colour").selectOption("maroon");
+      await locate("body-motif").selectOption("geometric");
+      await locate("body-motif-colour").selectOption("gold");
+      check(!await locate("consent").isChecked() && await locate("generate").isDisabled(),
+            "An edited reference description did not require consent again.");
+    }
     await locate("consent").check();
     const [success] = await Promise.all([responseTo("/api/generate", "POST"), locate("generate").click()]);
     check(success.status() === 200, "Mocked generation did not return HTTP 200.");
@@ -95,6 +106,7 @@ async function runMvpFlow(browserPage, { baseUrl, personPath, sareePath }) {
     return {
       health: 200, decodedInputPreviews: 2, backendConsentRejection: 400,
       generation: 200, download: "passed", providerError: 502, clearChecks: 2, externalRequests: 0,
+      conditionedWireRequest: referenceNotes,
     };
   } finally {
     await page.close();

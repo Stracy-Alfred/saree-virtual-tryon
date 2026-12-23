@@ -69,6 +69,49 @@
               <option value="nivi">Nivi</option>
             </select>
           </div>
+          <details class="reference-details" id="reference-details" hidden>
+            <summary>Verified saree details (optional)</summary>
+            <p id="reference-help">Select only details visible in this saree photo. Leave uncertain details blank.</p>
+            <fieldset aria-label="Saree details from the photo" aria-describedby="reference-help">
+              <label for="body-colour">Body colour
+                <select id="body-colour"><option value="">Unspecified</option></select>
+              </label>
+              <label for="pallu-colour">Pallu colour
+                <select id="pallu-colour"><option value="">Unspecified</option></select>
+              </label>
+              <label for="body-motif">Body motif
+                <select id="body-motif">
+                  <option value="">Unspecified</option>
+                  <option value="tree">Tree</option>
+                  <option value="floral">Floral</option>
+                  <option value="paisley">Paisley</option>
+                  <option value="geometric">Geometric</option>
+                  <option value="striped">Striped</option>
+                  <option value="checked">Checked</option>
+                  <option value="dotted">Dotted</option>
+                  <option value="none">No motifs (fully visible body)</option>
+                </select>
+              </label>
+              <label for="body-motif-colour">Motif colour
+                <select id="body-motif-colour" disabled><option value="">Unspecified</option></select>
+              </label>
+              <p class="edge-help" id="edge-help">With the pallu at the top of the photo, edge A is the left long edge and edge B is the right. Leave the edge unspecified if you cannot orient it.</p>
+              <label for="edge-a-border">Edge A
+                <select id="edge-a-border" aria-describedby="edge-help">
+                  <option value="">Unspecified</option>
+                  <option value="present">Border visible</option>
+                  <option value="absent">No border (fully visible edge)</option>
+                </select>
+              </label>
+              <label for="edge-b-border">Edge B
+                <select id="edge-b-border" aria-describedby="edge-help">
+                  <option value="">Unspecified</option>
+                  <option value="present">Border visible</option>
+                  <option value="absent">No border (fully visible edge)</option>
+                </select>
+              </label>
+            </fieldset>
+          </details>
           <p class="mode-note" id="mode-note" role="status">Checking which processing mode is available…</p>
           <label class="consent" id="consent-row" hidden>
             <input id="consent" type="checkbox">

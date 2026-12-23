@@ -6,8 +6,14 @@ const byId = (id) => document.getElementById(id);
 const ui = Object.fromEntries([
   "mode-badge", "mode-note", "studio-form", "sample-button", "consent-row", "consent", "consent-text",
   "generate", "clear-session", "drape", "result-panel", "result-badge", "empty-state",
-  "stage-message", "result-image", "result-status", "result-actions", "download"
+  "stage-message", "result-image", "result-status", "result-actions", "download", "reference-details"
 ].map((id) => [id, byId(id)]));
+
+const referenceFields = Object.fromEntries([
+  "body_colour", "pallu_colour", "body_motif", "body_motif_colour", "edge_a_border", "edge_b_border"
+].map((name) => [name, byId(name.replaceAll("_", "-"))]));
+const sareeColours = ["black", "white", "grey", "cream", "beige", "brown", "red", "maroon", "pink", "magenta",
+  "orange", "yellow", "gold", "green", "teal", "blue", "indigo", "purple", "silver"];
 
 const uploads = Object.fromEntries(["person", "saree"].map((kind) => [kind, {
   input: byId(kind),
@@ -22,9 +28,20 @@ let configuration = null;
 let active = null;
 let resultUrl = null;
 
+function knownMotif() {
+  const motif = referenceFields.body_motif.value;
+  return Boolean(motif && motif !== "none");
+}
+
 function updateControls() {
   const busy = active !== null;
   const live = configuration !== null && configuration.mode !== "demo";
+  const showDetails = Boolean(configuration?.referenceNotes && uploads.saree.file);
+  ui["reference-details"].hidden = !showDetails;
+  for (const field of Object.values(referenceFields)) {
+    field.disabled = busy || !showDetails;
+  }
+  referenceFields.body_motif_colour.disabled ||= !knownMotif();
   ui.generate.disabled = busy || !configuration?.ready ||
     !uploads.person.file || !uploads.saree.file || (live && !ui.consent.checked);
   ui.generate.textContent = busy && active.type === "generate" ? "Generating…" : "Generate preview";
@@ -58,8 +75,14 @@ function uploadCaption(kind, replace) {
   return `${replace ? "Replace" : "Choose"} ${kind} photo`;
 }
 
+function resetReferenceNotes() {
+  for (const field of Object.values(referenceFields)) field.value = "";
+  ui["reference-details"].open = false;
+}
+
 function setUpload(kind, file) {
   const upload = uploads[kind];
+  if (kind === "saree") resetReferenceNotes();
   if (upload.previewUrl) URL.revokeObjectURL(upload.previewUrl);
   upload.file = file;
   upload.previewUrl = file ? URL.createObjectURL(file) : null;
@@ -116,18 +139,21 @@ async function readStatus() {
       throw new Error("invalid status");
     }
     if (configuration?.mode !== status.mode || !status.ready) ui.consent.checked = false;
-    configuration = { mode: status.mode, ready: status.ready, providerName: status.provider_name };
+    const referenceNotes = status.mode === "genlook" && status.ready && status.reference_notes === true;
+    if (!referenceNotes) resetReferenceNotes();
+    configuration = { mode: status.mode, ready: status.ready, providerName: status.provider_name, referenceNotes };
     const demo = status.mode === "demo";
     ui["mode-badge"].textContent = status.ready ? status.provider_name : "Setup needed";
     ui["mode-badge"].dataset.mode = status.ready && !demo ? "live" : "local";
     ui["sample-button"].hidden = !demo || !status.ready;
     ui["consent-row"].hidden = demo || !status.ready;
-    ui["consent-text"].textContent = "I have permission to send both images to " +
-      status.provider_name + " for this preview.";
+    ui["consent-text"].textContent = `I have permission to send both images${referenceNotes ? " and any selected saree details" : ""}` +
+      ` to ${status.provider_name} for this preview.`;
     ui["mode-note"].textContent = status.ready ? status.notice :
       (typeof status.message === "string" && status.message || "Provider setup is required.");
   } catch {
     configuration = null;
+    resetReferenceNotes();
     ui["mode-badge"].textContent = receivedStatus ? "Restart needed" : "Offline";
     ui["mode-badge"].dataset.mode = "local";
     ui["mode-note"].textContent = receivedStatus
@@ -191,7 +217,7 @@ async function toBase64(file) {
   return btoa(binary);
 }
 
-function renderResult(result, mode) {
+function renderResult(result, mode, sentReferenceNotes) {
   if (!result || !acceptedTypes.has(result.mime) || typeof result.image !== "string" ||
       typeof result.demo !== "boolean" || result.demo !== (mode === "demo")) {
     throw new Error("The server did not return a valid preview.");
@@ -217,13 +243,18 @@ function renderResult(result, mode) {
   ui["result-actions"].hidden = false;
   setStatus(result.demo
     ? "This sample illustrates the workflow and was not generated from your uploads."
-    : "Review the preview for changes to the person, textile and drape before using it.");
+    : (sentReferenceNotes ? "Verified saree details were sent with the request. " : "") +
+      "Compare the person, saree colour, borders, motifs and drape with your photos before using this preview.");
 }
 
 async function generate(event) {
   event.preventDefault();
   if (ui.generate.disabled || active) return;
-  const { mode, providerName } = configuration;
+  const { mode, providerName, referenceNotes } = configuration;
+  const notes = referenceNotes ? Object.fromEntries(Object.entries(referenceFields)
+    .filter(([name, field]) => field.value && (name !== "body_motif_colour" || knownMotif()))
+    .map(([name, field]) => [name, field.value])) : {};
+  const sentReferenceNotes = Object.keys(notes).length > 0;
   clearResult();
   const job = start("generate");
   ui["result-panel"].setAttribute("aria-busy", "true");
@@ -243,6 +274,7 @@ async function generate(event) {
       }
       payload.consent = true;
     }
+    if (sentReferenceNotes) payload.reference_notes = notes;
     const response = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -266,7 +298,7 @@ async function generate(event) {
     if (!response.ok) {
       throw new Error(typeof result?.error === "string" ? result.error : "The request failed.");
     }
-    renderResult(result, mode);
+    renderResult(result, mode, sentReferenceNotes);
   } catch (error) {
     if (active === job) {
       ui["stage-message"].textContent = "No preview is available.";
@@ -292,6 +324,23 @@ function resetSession(showStatus = true) {
 
 for (const kind of Object.keys(uploads)) {
   uploads[kind].input.addEventListener("change", () => handleUpload(kind));
+}
+for (const key of ["body_colour", "pallu_colour", "body_motif_colour"]) {
+  for (const colour of sareeColours) {
+    const option = document.createElement("option");
+    option.value = colour;
+    option.textContent = colour[0].toUpperCase() + colour.slice(1);
+    referenceFields[key].append(option);
+  }
+}
+for (const [name, field] of Object.entries(referenceFields)) {
+  field.addEventListener("change", () => {
+    if (active) return;
+    if (name === "body_motif") referenceFields.body_motif_colour.value = "";
+    ui.consent.checked = false;
+    clearResult();
+    updateControls();
+  });
 }
 ui["studio-form"].addEventListener("submit", generate);
 ui["sample-button"].addEventListener("click", loadDemoImages);

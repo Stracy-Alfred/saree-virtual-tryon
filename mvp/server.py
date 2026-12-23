@@ -11,6 +11,7 @@ import time
 
 from .images import ImageError, MAX_UPLOAD_ENCODED, normalize_result, normalize_upload
 from .providers import PROVIDER_DETAILS, ProviderError, load_provider
+from .reference_conditioning import describe_reference_notes
 
 _HOST = "127.0.0.1"
 _STATIC = Path(__file__).with_name("static")
@@ -122,13 +123,16 @@ class LocalHandler(BaseHTTPRequestHandler):
         provider = self.server.provider
         if self.path == "/api/status":
             name, notice = PROVIDER_DETAILS.get(provider.mode, ("Unavailable", "Provider unavailable."))
-            self._json(200, {
+            status = {
                 "mode": provider.mode,
                 "ready": provider.ready,
                 "message": provider.message,
                 "provider_name": name,
                 "notice": notice,
-            })
+            }
+            if getattr(provider, "supports_reference_notes", False):
+                status["reference_notes"] = True
+            self._json(200, status)
         elif self.path in _ROUTES:
             name, mime = _ROUTES[self.path]
             try:
@@ -150,9 +154,20 @@ class LocalHandler(BaseHTTPRequestHandler):
             return
         try:
             body = self._read_generation_request()
+            reference_description = None
+            if "reference_notes" in body:
+                if not getattr(provider, "supports_reference_notes", False):
+                    raise RequestError("Saree reference details are only supported in Genlook mode.", 400)
+                try:
+                    reference_description = describe_reference_notes(body["reference_notes"])
+                except ValueError as err:
+                    raise RequestError(str(err), 400) from None
             person = normalize_upload(body.pop("person"), "person")
             saree = normalize_upload(body.pop("saree"), "saree")
-            output, mime = provider.generate(person, saree)
+            if reference_description is None:
+                output, mime = provider.generate(person, saree)
+            else:
+                output, mime = provider.generate(person, saree, reference_description=reference_description)
             try:
                 output, mime = normalize_result(output, mime)
             except ImageError:
@@ -202,7 +217,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         except (ValueError, RecursionError):
             raise RequestError("The upload request is invalid.", 400) from None
         required = {"person", "saree", "drape"}
-        allowed = required | {"mode", "consent"}
+        allowed = required | {"mode", "consent", "reference_notes"}
         if type(payload) is not dict or not required <= payload.keys() <= allowed:
             raise RequestError("Provide one full-body photo and one saree photo.", 400)
         if payload["drape"] != "nivi":

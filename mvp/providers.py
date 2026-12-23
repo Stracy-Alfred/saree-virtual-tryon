@@ -51,14 +51,25 @@ class Provider:
     _generate: Callable[[bytes, bytes], tuple[bytes, str]] | None = field(
         default=None, repr=False
     )
+    _conditioned: Callable[[bytes, bytes, str], tuple[bytes, str]] | None = field(
+        default=None, repr=False
+    )
 
     @property
     def ready(self):
         return self._generate is not None
 
-    def generate(self, person, saree):
+    @property
+    def supports_reference_notes(self):
+        return self.ready and self.mode == "genlook" and self._conditioned is not None
+
+    def generate(self, person, saree, *, reference_description=None):
         if self._generate is None:
             raise ProviderError(self.message, 503)
+        if reference_description is not None:
+            if not self.supports_reference_notes:
+                raise ProviderError("Saree reference details are only supported in Genlook mode.", 400)
+            return self._conditioned(person, saree, reference_description)
         return self._generate(person, saree)
 
 
@@ -75,7 +86,8 @@ def load_provider(env=None):
             return Provider(mode, "Live requests are disabled. Enable them only after approval.")
         from .genlook import GenlookAdapter
 
-        return Provider(mode, "Live mode sends both images to Genlook.", GenlookAdapter(key).generate)
+        generate = GenlookAdapter(key).generate
+        return Provider(mode, "Live mode sends both images to Genlook.", generate, _conditioned=generate)
     if mode != "vertex":
         modes = ", ".join(PROVIDER_DETAILS)
         return Provider("demo", f"Invalid server mode. Set MVP_PROVIDER to one of: {modes}.")

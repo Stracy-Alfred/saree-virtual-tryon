@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from .images import MAX_RESULT_BYTES
 from .providers import TIMEOUT, ProviderError, _read_json, _read_response
+from .reference_conditioning import REFERENCE_DESCRIPTION
 
 
 _API_URL = "https://api.genlook.app/tryon/v1"
@@ -50,7 +51,7 @@ class GenlookAdapter:
     def __init__(self, key: str):
         self._key = key
 
-    def generate(self, person: bytes, saree: bytes) -> tuple[bytes, str]:
+    def generate(self, person: bytes, saree: bytes, reference_description: str | None = None) -> tuple[bytes, str]:
         deadline = monotonic() + TIMEOUT
         upload = _multipart_request(
             "/images/upload", self._key, {"crop": "false"}, file_field="file", image=person
@@ -62,11 +63,14 @@ class GenlookAdapter:
         if not isinstance(image_id, str) or not image_id.strip() or len(image_id) > 4096:
             raise ProviderError("Genlook did not confirm the customer photo upload.")
 
-        # Use the current photo for a one-shot product and keep the customer's framing.
+        # The product photo remains the source of truth. Confirmed details are extra context.
+        description = REFERENCE_DESCRIPTION
+        if reference_description:
+            description += " " + reference_description
         payload = {
             "products": [{
                 "title": "Undraped saree",
-                "description": "Undraped saree from the supplied photo, intended for a Nivi drape.",
+                "description": description,
                 "images": [{"source": {"fileKey": "product"}}],
             }],
             "person": {"image": {"source": {"id": image_id}}},

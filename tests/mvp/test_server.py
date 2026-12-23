@@ -306,7 +306,11 @@ class ServerTests(unittest.TestCase):
             ("Content-Type", "text/plain", 415),
         ):
             with self.subTest(header=header):
-                self.assertEqual(self.post(headers={header: value})[0], expected)
+                # These checks reject from headers. Avoid racing a second socket write against the 403/415 close.
+                headers = {"Content-Type": "application/json", "Content-Length": "0",
+                           "Origin": f"http://127.0.0.1:{self.port}"}
+                headers[header] = value
+                self.assertEqual(self.request("POST", "/api/generate", headers=headers)[0], expected)
         self.assertEqual(self.provider.inputs, [])
 
     def test_declared_size_and_duplicate_fields_rejected(self):

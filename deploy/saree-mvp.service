@@ -1,0 +1,20 @@
+[Unit]
+Description=Saree Virtual Try-On private demonstration
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/saree-virtual-tryon
+ExecStart=/opt/saree-virtual-tryon/.venv/bin/python -B -m mvp.server --port 8000
+Environment=MVP_PROVIDER=demo
+Environment=MVP_ENABLE_LIVE=0
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

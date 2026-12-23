@@ -1,0 +1,2 @@
+# Reproduces the trusted local MVP demo and test environment.
+Pillow==11.1.0

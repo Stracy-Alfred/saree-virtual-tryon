@@ -17,6 +17,10 @@ const vertexStatus = {
 const demoStatus = {
   mode: "demo", ready: true, message: "", provider_name: "Demo mode", notice: "Uploads stay on this computer."
 };
+const genlookStatus = {
+  mode: "genlook", ready: true, message: "", provider_name: "Genlook", reference_notes: true,
+  notice: "Both images go to Genlook for processing."
+};
 const fakeImage = new Blob(["fixture"], { type: "image/png" });
 
 async function mount(status, {
@@ -31,8 +35,9 @@ async function mount(status, {
   const revoked = [];
   const elements = Object.fromEntries(ids.map((id) => {
     const element = {
-      handlers: {}, dataset: {}, files: [], hidden: false,
+      handlers: {}, dataset: {}, files: [], options: [], hidden: false,
       setAttribute() {}, removeAttribute(name) { delete this[name]; },
+      append(option) { this.options.push(option); },
       closest() { return { classList: { toggle() {} } }; },
       addEventListener(name, callback) { this.handlers[name] = callback; },
       reset() { elements.consent.checked = false; }
@@ -41,7 +46,7 @@ async function mount(status, {
   }));
   elements.drape.value = "nivi";
   vm.runInNewContext(source, {
-    document: { getElementById: (id) => elements[id] },
+    document: { getElementById: (id) => elements[id], createElement: () => ({}) },
     window: { addEventListener() {} },
     File, Blob, AbortController, atob, btoa,
     URL: {
@@ -164,6 +169,8 @@ test("demo samples, labelled download and local reset remain available", async (
   const body = JSON.parse(submitted(calls)[0][1].body);
   assert.equal(body.mode, "demo");
   assert.equal(Object.hasOwn(body, "consent"), false);
+  assert.equal(Object.hasOwn(body, "reference_notes"), false);
+  assert.equal(elements["reference-details"].hidden, true);
   assert.equal(elements.download.download, "saree-sample.png");
   assert.equal(elements["result-image"].hidden, false);
   elements["clear-session"].handlers.click();
@@ -173,4 +180,88 @@ test("demo samples, labelled download and local reset remain available", async (
   assert.equal(elements["result-image"].hidden, true);
   assert.equal(elements.download.href, undefined);
   assert.equal(elements.generate.disabled, true);
+});
+
+test("verified Genlook details go out only after consent and appear in the result guidance", async () => {
+  const { elements, calls } = await mount(genlookStatus);
+  assert.equal(elements["reference-details"].hidden, true);
+  selectImages(elements);
+  assert.equal(elements["reference-details"].hidden, false);
+  assert.match(elements["consent-text"].textContent, /both images and any selected saree details to Genlook/);
+  assert.deepEqual(elements["body-colour"].options.map(({ value }) => value),
+    ["black", "white", "grey", "cream", "beige", "brown", "red", "maroon", "pink", "magenta",
+      "orange", "yellow", "gold", "green", "teal", "blue", "indigo", "purple", "silver"]);
+  assert.equal(elements["body-motif-colour"].disabled, true);
+  elements.consent.checked = true;
+  elements.consent.handlers.change();
+  elements["body-colour"].value = "green";
+  elements["body-colour"].handlers.change();
+  elements["body-motif"].value = "tree";
+  elements["body-motif"].handlers.change();
+  assert.equal(elements["body-motif-colour"].disabled, false);
+  elements["body-motif-colour"].value = "gold";
+  elements["body-motif-colour"].handlers.change();
+  elements["edge-a-border"].value = "absent";
+  elements["edge-a-border"].handlers.change();
+  assert.equal(elements.consent.checked, false);
+  await elements["studio-form"].handlers.submit(event);
+  assert.equal(submitted(calls).length, 0);
+
+  elements.consent.checked = true;
+  elements.consent.handlers.change();
+  const generation = elements["studio-form"].handlers.submit(event);
+  assert.equal(elements["body-colour"].disabled, true);
+  assert.equal(elements["body-motif-colour"].disabled, true);
+  await generation;
+  assert.equal(elements["body-colour"].disabled, false);
+  const body = JSON.parse(submitted(calls)[0][1].body);
+  assert.deepEqual(body.reference_notes, {
+    body_colour: "green", body_motif: "tree", body_motif_colour: "gold", edge_a_border: "absent"
+  });
+  assert.match(elements["result-status"].textContent, /details were sent.*Compare the person, saree colour/);
+  assert.equal(elements.download.download, "saree-preview.png");
+});
+
+test("motif colour is cleared when no motif is verified and notes follow each saree photo", async () => {
+  const { elements, calls } = await mount(genlookStatus);
+  selectImages(elements);
+  elements["pallu-colour"].value = "magenta";
+  elements["body-motif"].value = "tree";
+  elements["body-motif"].handlers.change();
+  elements["body-motif-colour"].value = "gold";
+  elements["body-motif"].value = "none";
+  elements["body-motif"].handlers.change();
+  assert.equal(elements["body-motif-colour"].value, "");
+  assert.equal(elements["body-motif-colour"].disabled, true);
+
+  elements.person.handlers.change();
+  assert.equal(elements["pallu-colour"].value, "magenta");
+  elements["reference-details"].open = true;
+  elements.saree.handlers.change();
+  assert.equal(elements["pallu-colour"].value, "");
+  assert.equal(elements["body-motif"].value, "");
+  assert.equal(elements["reference-details"].open, false);
+  elements.consent.checked = true;
+  elements.consent.handlers.change();
+  await elements["studio-form"].handlers.submit(event);
+  assert.equal(Object.hasOwn(JSON.parse(submitted(calls)[0][1].body), "reference_notes"), false);
+
+  elements["pallu-colour"].value = "pink";
+  elements["clear-session"].handlers.click();
+  assert.equal(elements["pallu-colour"].value, "");
+  assert.equal(elements["reference-details"].hidden, true);
+  assert.equal(elements["result-image"].hidden, true);
+});
+
+test("a Genlook server without the capability still receives the original request shape", async () => {
+  const { reference_notes: _ignored, ...legacyStatus } = genlookStatus;
+  const { elements, calls } = await mount(legacyStatus);
+  selectImages(elements);
+  assert.equal(elements["reference-details"].hidden, true);
+  elements.consent.checked = true;
+  elements.consent.handlers.change();
+  await elements["studio-form"].handlers.submit(event);
+  const body = JSON.parse(submitted(calls)[0][1].body);
+  assert.deepEqual(Object.keys(body).sort(), ["consent", "drape", "mode", "person", "saree"]);
+  assert.equal(elements["result-image"].hidden, false);
 });

@@ -114,7 +114,7 @@ h2 { font-size: clamp(1.45rem, 3vw, 2rem); letter-spacing: -.04em; line-height: 
   overflow: hidden;
 }
 .upload-card:hover { border-color: var(--rust); background: #f8efe4; }
-.upload-card:focus-within, :is(button, a, select, input):focus-visible {
+.upload-card:focus-within, :is(button, a, select, input, summary):focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
@@ -175,6 +175,21 @@ h2 { font-size: clamp(1.45rem, 3vw, 2rem); letter-spacing: -.04em; line-height: 
   gap: 12px;
 }
 .drape-field label { font-weight: 650; font-size: .9rem; }
+.reference-details { border-top: 1px solid var(--hairline); margin-top: 14px; padding-top: 13px; }
+.reference-details summary { color: var(--rust-dark); cursor: pointer; font-size: .9rem; font-weight: 650; }
+.reference-details p { margin: 8px 0; color: var(--muted); font-size: .82rem; }
+.reference-details fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.reference-details label { display: grid; min-width: 0; gap: 4px; font-size: .83rem; }
+.reference-details select { width: 100%; min-width: 0; }
+.reference-details .edge-help { grid-column: 1 / -1; margin: 0; }
 select {
   padding: 7px 11px;
   min-height: 42px;
@@ -253,6 +268,7 @@ input:disabled ~ .upload-verb { opacity: .55; }
 
 @media (max-width: 390px) {
   .upload-grid { grid-template-columns: 1fr; }
+  .reference-details fieldset { grid-template-columns: 1fr; }
   .upload-card { min-height: 140px; }
   .masthead-inner { min-height: 60px; }
   .brand { font-size: 1.19rem; }

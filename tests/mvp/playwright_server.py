@@ -13,9 +13,10 @@ from tests.mvp.test_genlook import (
 
 
 class OfflineGenlook:
-    def __init__(self):
+    def __init__(self, *, require_reference_notes=False):
         self.generations = 0
         self.stage = "upload"
+        self.require_reference_notes = require_reference_notes
 
     def open(self, request, timeout):
         method_and_url = request.get_method(), request.full_url
@@ -40,6 +41,10 @@ class OfflineGenlook:
                 person_ref = {"image": {"source": {"id": IMAGE_ID}}}
                 product_sources = [{"source": {"fileKey": "product"}}]
                 if payload["person"] == person_ref and payload["products"][0]["images"] == product_sources:
+                    if self.require_reference_notes and self.generations == 0:
+                        description = payload["products"][0]["description"]
+                        if "maroon" not in description or "gold geometric" not in description:
+                            raise ProviderError("The browser reference choices did not reach Genlook's product description.")
                     self.generations += 1
                     self.stage = "poll"
                     return status("PENDING")
@@ -72,13 +77,14 @@ class OfflineGenlook:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--require-reference-notes", action="store_true")
     args = parser.parse_args()
     provider = load_provider({
         "MVP_PROVIDER": "genlook",
         "MVP_ENABLE_LIVE": "1",
         "GENLOOK_API_KEY": TEST_KEY,
     })
-    transport = OfflineGenlook()
+    transport = OfflineGenlook(require_reference_notes=args.require_reference_notes)
     mock_details = ("Genlook", "Offline browser test. Your uploads stay on this computer.")
     try:
         with patch("mvp.providers.build_opener", return_value=transport), patch.dict(
