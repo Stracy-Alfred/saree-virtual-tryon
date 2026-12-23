@@ -284,6 +284,12 @@ The integrated run passed 68 fidelity tests, 51 MVP tests, 47 experiment-contrac
 - The independent reviewer observed a narrower pink hem and more visible green pleats. Both outputs broadly retained the green, magenta and gold palette. A continuous pink-and-gold hem and ornate blouse decoration remained, while exact edge mapping, motif placement, pallu and pleat artwork, and weave fidelity remain unverified. This is one paired observation.
 - The handover includes a private Linux host configuration and local launch instructions in [README](../README.md). The feature branch was published and the GitHub `master` tip was verified at the protected baseline.
 
+### Render Demo preparation
+
+- The hosted profile requires explicit Demo settings, Render's port and hostname, and authentication before reading an upload. The exact HTTPS Origin and hosted-upload consent are required for generation. The default localhost profile retains its loopback bind, header checks and provider selection.
+- Local verification passed 63 MVP, 153 fidelity, 47 experiment-contract and 10 frontend tests. Playwright passed the hosted workflow through a simulated edge on loopback, including a 401 challenge, an actual browser Origin, consent, the Demo result, download and reset. The existing localhost browser fixture also passed generation and the mocked provider error. Neither browser workflow sent external requests.
+- Independent security review checked access, request validation, the consent boundary and both published Pillow wheel hashes. [Render setup](../README.md#authenticated-render-demo) documents the manual build and deployment settings. The Linux build and Render edge still require a smoke test after deployment approval.
+
 ## Next owner checkpoint
 
 The owner approved EXP-0.1 design, the completed H01–H12 local synthetic harness, and subsequently preparation/review of the [model-dependent execution packet](../experiments/FEASIBILITY_EXECUTION_PACKET.md). Both candidates and both compute routes remain gated. The next decision is the exact rights/runtime and route closure scope described in the [execution checklist](../experiments/EXECUTION_CHECKLIST.md). No model installation, photo capture, inference or spending starts without separate explicit scoped approvals and passed prerequisites.

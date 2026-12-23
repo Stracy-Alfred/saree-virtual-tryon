@@ -35,7 +35,6 @@ function knownMotif() {
 
 function updateControls() {
   const busy = active !== null;
-  const live = configuration !== null && configuration.mode !== "demo";
   const showDetails = Boolean(configuration?.referenceNotes && uploads.saree.file);
   ui["reference-details"].hidden = !showDetails;
   for (const field of Object.values(referenceFields)) {
@@ -43,7 +42,7 @@ function updateControls() {
   }
   referenceFields.body_motif_colour.disabled ||= !knownMotif();
   ui.generate.disabled = busy || !configuration?.ready ||
-    !uploads.person.file || !uploads.saree.file || (live && !ui.consent.checked);
+    !uploads.person.file || !uploads.saree.file || (configuration.requiresConsent && !ui.consent.checked);
   ui.generate.textContent = busy && active.type === "generate" ? "Generating…" : "Generate preview";
   ui["sample-button"].disabled = busy;
   ui.consent.disabled = busy;
@@ -138,16 +137,21 @@ async function readStatus() {
         !status.provider_name.trim() || typeof status.notice !== "string") {
       throw new Error("invalid status");
     }
-    if (configuration?.mode !== status.mode || !status.ready) ui.consent.checked = false;
+    const demo = status.mode === "demo";
+    const hostedDemo = demo && status.upload_consent === true;
+    const requiresConsent = !demo || hostedDemo;
+    if (configuration?.mode !== status.mode || configuration?.requiresConsent !== requiresConsent || !status.ready) {
+      ui.consent.checked = false;
+    }
     const referenceNotes = status.mode === "genlook" && status.ready && status.reference_notes === true;
     if (!referenceNotes) resetReferenceNotes();
-    configuration = { mode: status.mode, ready: status.ready, providerName: status.provider_name, referenceNotes };
-    const demo = status.mode === "demo";
+    configuration = { mode: status.mode, ready: status.ready, referenceNotes, requiresConsent };
     ui["mode-badge"].textContent = status.ready ? status.provider_name : "Setup needed";
     ui["mode-badge"].dataset.mode = status.ready && !demo ? "live" : "local";
     ui["sample-button"].hidden = !demo || !status.ready;
-    ui["consent-row"].hidden = demo || !status.ready;
-    ui["consent-text"].textContent = `I have permission to send both images${referenceNotes ? " and any selected saree details" : ""}` +
+    ui["consent-row"].hidden = !requiresConsent || !status.ready;
+    ui["consent-text"].textContent = hostedDemo ? "I have permission to send both test images to the hosted Demo on Render." :
+      `I have permission to send both images${referenceNotes ? " and any selected saree details" : ""}` +
       ` to ${status.provider_name} for this preview.`;
     ui["mode-note"].textContent = status.ready ? status.notice :
       (typeof status.message === "string" && status.message || "Provider setup is required.");
@@ -250,7 +254,7 @@ function renderResult(result, mode, sentReferenceNotes) {
 async function generate(event) {
   event.preventDefault();
   if (ui.generate.disabled || active) return;
-  const { mode, providerName, referenceNotes } = configuration;
+  const { mode, referenceNotes, requiresConsent } = configuration;
   const notes = referenceNotes ? Object.fromEntries(Object.entries(referenceFields)
     .filter(([name, field]) => field.value && (name !== "body_motif_colour" || knownMotif()))
     .map(([name, field]) => [name, field.value])) : {};
@@ -268,9 +272,9 @@ async function generate(event) {
     ]);
     if (active !== job) return;
     const payload = { person, saree, drape: ui.drape.value, mode };
-    if (mode !== "demo") {
+    if (requiresConsent) {
       if (!ui.consent.checked) {
-        throw new Error("Confirm permission before sending images to " + providerName + ".");
+        throw new Error("Confirm permission before sending both images.");
       }
       payload.consent = true;
     }

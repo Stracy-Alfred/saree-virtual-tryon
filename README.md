@@ -23,6 +23,7 @@ python -m venv .venv
 Use the tested `python` environment or replace `python` below with `.\.venv\Scripts\python.exe`.
 
 ```powershell
+$env:MVP_DEPLOYMENT_MODE = 'local'
 $env:MVP_PROVIDER = 'demo'
 $env:MVP_ENABLE_LIVE = '0'
 python -B -m mvp.server --port 8000
@@ -35,6 +36,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000), click **Use demo images**, 
 Use an existing Genlook trial account and confirm the credit source and auto-reload setting in its dashboard. The balance endpoint reports an aggregate balance. Use only owner-approved, consented image pairs and authorized credits. This PowerShell 7.1+ example keeps an existing credential in the server process environment for the session. [PowerShell masked input](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/read-host)
 
 ```powershell
+$env:MVP_DEPLOYMENT_MODE = 'local'
 $env:MVP_PROVIDER = 'genlook'
 $env:MVP_ENABLE_LIVE = '1'
 if (-not $env:GENLOOK_API_KEY) {
@@ -89,6 +91,35 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8000:127.0.0.1:8000 $vm
 ```
 
 Then open [http://127.0.0.1:8000](http://127.0.0.1:8000). The port is the same on both sides to preserve the app's Host check. The supplied unit runs the offline demo, which binds to loopback. Its additional network policy requires systemd and kernel support for cgroup eBPF. A publicly accessible deployment requires a separate security and operating review. [OpenSSH forwarding](https://man.openbsd.org/ssh#-L) · [systemd network controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html#IPAddressAllow=)
+
+## Authenticated Render Demo
+
+After deployment approval, configure a Render **Web Service** using the repository root and the `feature/saree-fidelity-harness` branch. Select the **Python 3** runtime and **Free** instance for this demonstration. Keep **Auto-Deploy** off and leave **Health Check Path** blank to use Render's default TCP check. Use the assigned `onrender.com` hostname. [Render web services](https://render.com/docs/web-services) · [Free tier](https://render.com/docs/free) · [Health checks](https://render.com/docs/health-checks) · [Automatic deploys](https://render.com/docs/deploys#automatic-deploys)
+
+**Build command**
+
+```sh
+python -m pip install --only-binary=:all: --require-hashes -r deploy/render-requirements.txt && MVP_DEPLOYMENT_MODE=local python -B -m unittest discover -s tests/mvp -q
+```
+
+**Start command**
+
+```sh
+python -B -m mvp.server
+```
+
+| Environment variable | Value |
+|---|---|
+| `PYTHON_VERSION` | `3.13.18` |
+| `MVP_DEPLOYMENT_MODE` | `render` |
+| `MVP_PROVIDER` | `demo` |
+| `MVP_ENABLE_LIVE` | `0` |
+| `MVP_RENDER_PASSWORD` | Store a unique, randomly generated 48-character alphanumeric password in Render. The server accepts 32–128 characters from letters, digits, underscores and hyphens. |
+| `PORT` and `RENDER_EXTERNAL_HOSTNAME` | Use the values supplied by Render. Leave both at their platform defaults. |
+
+The hosted install uses a separate [hashed Pillow pin](deploy/render-requirements.txt) and runs the MVP checks during the build. Open the assigned **HTTPS** URL and sign in through the browser prompt as `demo`. Share the password with approved operators through your password manager. Leave all AI-provider credentials unset. Use the supplied demo illustrations or approved fabricated fixtures and confirm permission before submitting the images. [Render TLS](https://render.com/docs/tls) · [Environment defaults](https://render.com/docs/environment-variables) · [Python version](https://render.com/docs/python-version) · [Pillow release](https://pypi.org/project/pillow/13.0.0/)
+
+After the first approved deployment, verify that a fresh browser prompts for credentials, an unauthenticated API request is denied, and an authorized operator can load the sample images, confirm consent, generate the labelled illustration, download it and clear the session. Confirm `/api/status` reports Demo, HTTP redirects to HTTPS at Render, and the service logs contain no credentials or image data. Pause the service if any check fails. The shared password and single-request server scope this setup to a private-access demonstration. Use a separate production and data-handling review before accepting customer photographs. [Hosted request controls](docs/MVP.md#render-demo-security)
 
 Start with [AGENTS.md](AGENTS.md) for mandatory engineering rules.
 

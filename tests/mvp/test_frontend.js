@@ -156,6 +156,30 @@ test("provider setup state prevents sending either image", async () => {
   assert.equal(submitted(calls).length, 0);
 });
 
+test("hosted Demo requires upload consent and keeps the sample workflow", async () => {
+  const { elements, calls } = await mount({ ...demoStatus, upload_consent: true }, {
+    generateBody: { demo: true, mime: "image/png", image: "eA==" }
+  });
+  assert.equal(elements["sample-button"].hidden, false);
+  assert.equal(elements["consent-row"].hidden, false);
+  assert.match(elements["consent-text"].textContent, /both test images.*Render/);
+  await elements["sample-button"].handlers.click();
+  assert.equal(elements.generate.disabled, true);
+  await elements["studio-form"].handlers.submit(event);
+  assert.equal(submitted(calls).length, 0);
+  elements.consent.checked = true;
+  elements.consent.handlers.change();
+  await elements["studio-form"].handlers.submit(event);
+  assert.equal(submitted(calls).length, 1);
+  const body = JSON.parse(submitted(calls)[0][1].body);
+  assert.equal(body.mode, "demo");
+  assert.equal(body.consent, true);
+  assert.equal(elements.download.download, "saree-sample.png");
+  selectImages(elements);
+  assert.equal(elements.consent.checked, false);
+  assert.equal(elements.generate.disabled, true);
+});
+
 test("demo samples, labelled download and local reset remain available", async () => {
   const { elements, calls, revoked } = await mount(demoStatus, {
     generateBody: { demo: true, mime: "image/png", image: "eA==" }

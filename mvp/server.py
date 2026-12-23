@@ -1,11 +1,15 @@
-"""Single request loopback demo server. Image data stays in request memory."""
+"""Single-request MVP server. Image data stays in request memory."""
 
 import argparse
 import base64
+from dataclasses import dataclass, field
+from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
+import os
 from pathlib import Path
 import re
+from secrets import compare_digest
 import socket
 import time
 
@@ -39,6 +43,36 @@ class RequestError(ValueError):
         self.status = status
 
 
+@dataclass(frozen=True)
+class RenderSettings:
+    port: int
+    hostname: str
+    credential_digest: bytes = field(repr=False)
+
+    @classmethod
+    def from_env(cls, settings):
+        if settings.get("MVP_PROVIDER") != "demo" or settings.get("MVP_ENABLE_LIVE") != "0":
+            raise ValueError("Render requires MVP_PROVIDER=demo and MVP_ENABLE_LIVE=0.")
+        port = settings.get("PORT", "")
+        if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
+            raise ValueError("Render requires a valid PORT.")
+        hostname = settings.get("RENDER_EXTERNAL_HOSTNAME", "")
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.onrender\.com", hostname):
+            raise ValueError("Render requires its default onrender.com hostname.")
+        password = settings.get("MVP_RENDER_PASSWORD", "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", password):
+            raise ValueError("Render requires a 32–128 character URL-safe MVP_RENDER_PASSWORD.")
+        token = base64.b64encode(f"demo:{password}".encode("ascii"))
+        return cls(int(port), hostname, sha256(token).digest())
+
+    def authorizes(self, values):
+        if len(values) != 1:
+            return False
+        scheme, _, token = values[0].partition(" ")
+        return (scheme.lower() == "basic" and token.isascii()
+                and compare_digest(sha256(token.encode("ascii")).digest(), self.credential_digest))
+
+
 def _unique_object(pairs):
     values = {}
     for key, value in pairs:
@@ -52,9 +86,10 @@ class LocalServer(HTTPServer):
     allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
     allow_reuse_port = False
 
-    def __init__(self, port, provider):
+    def __init__(self, port, provider, *, render=None):
         self.provider = provider
-        super().__init__((_HOST, port), LocalHandler)
+        self.render = render
+        super().__init__((_HOST if render is None else "0.0.0.0", port), LocalHandler)
 
     def server_bind(self):
         # On Windows SO_REUSEADDR can let a second listener share an active port.
@@ -91,13 +126,28 @@ class LocalHandler(BaseHTTPRequestHandler):
         if sum(len(key) + len(value) + 4 for key, value in self.headers.items()) > _MAX_REQUEST_HEADERS:
             self._json(431, {"error": "Request headers are too large."})
             return False
-        authority = f"{_HOST}:{self.server.server_port}"
+        render = self.server.render
+        if render is None:
+            authority = f"{_HOST}:{self.server.server_port}"
+            allowed_origins = ([], [f"http://{authority}"])
+        else:
+            authority = render.hostname
+            https_origin = [f"https://{authority}"]
+            allowed_origins = (https_origin,) if self.command == "POST" else ([], https_origin)
         origins = self.headers.get_all("Origin", [])
         sites = self.headers.get_all("Sec-Fetch-Site", [])
         if (self.headers.get_all("Host") != [authority]
-                or origins not in ([], [f"http://{authority}"])
+                or origins not in allowed_origins
                 or sites not in ([], ["same-origin"], ["none"])):
-            self._json(403, {"error": "Open the app using its local 127.0.0.1 address."})
+            message = ("Open the app using its local 127.0.0.1 address." if render is None else
+                       "Open the app at its configured Render HTTPS address.")
+            self._json(403, {"error": message})
+            return False
+        if render is not None and self.headers.get_all("X-Forwarded-Proto") != ["https"]:
+            self._json(403, {"error": "Use the Render HTTPS address."})
+            return False
+        if render is not None and not render.authorizes(self.headers.get_all("Authorization", [])):
+            self._json(401, {"error": "Sign in to the hosted Demo."})
             return False
         return True
 
@@ -110,9 +160,14 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy", _CSP)
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Referrer-Policy", "no-referrer")
+        # The hosted browser POST must retain its same-origin Origin header.
+        self.send_header("Referrer-Policy", "no-referrer" if self.server.render is None else "same-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
+        if self.server.render is not None:
+            self.send_header("Strict-Transport-Security", "max-age=31536000")
+            if status == 401:
+                self.send_header("WWW-Authenticate", 'Basic realm="Saree Demo"')
         self.end_headers()
         self.wfile.write(data)
 
@@ -123,6 +178,8 @@ class LocalHandler(BaseHTTPRequestHandler):
         provider = self.server.provider
         if self.path == "/api/status":
             name, notice = PROVIDER_DETAILS.get(provider.mode, ("Unavailable", "Provider unavailable."))
+            if self.server.render is not None:
+                notice = "Use demo images or approved test fixtures. Inputs are processed on Render for a sample illustration."
             status = {
                 "mode": provider.mode,
                 "ready": provider.ready,
@@ -130,6 +187,8 @@ class LocalHandler(BaseHTTPRequestHandler):
                 "provider_name": name,
                 "notice": notice,
             }
+            if self.server.render is not None:
+                status["upload_consent"] = True
             if getattr(provider, "supports_reference_notes", False):
                 status["reference_notes"] = True
             self._json(200, status)
@@ -226,28 +285,51 @@ class LocalHandler(BaseHTTPRequestHandler):
         expected_mode = payload.get("mode", "demo")
         if provider_mode not in PROVIDER_DETAILS or expected_mode != provider_mode:
             raise RequestError("The processing mode changed. Refresh the page and try again.", 409)
-        if (provider_mode != "demo" or "consent" in payload) and payload.get("consent") is not True:
-            raise RequestError("Confirm permission to send both photos to the selected provider.", 400)
+        if payload.get("consent") is not True:
+            if self.server.render is not None:
+                raise RequestError("Confirm permission to send both images to the hosted Demo.", 400)
+            if provider_mode != "demo" or "consent" in payload:
+                raise RequestError("Confirm permission to send both photos to the selected provider.", 400)
         return payload
 
 
-def make_server(port=8000, provider=None):
-    return LocalServer(port, load_provider() if provider is None else provider)
+def make_server(port=None, provider=None, *, env=None):
+    settings = os.environ if env is None else env
+    mode = settings.get("MVP_DEPLOYMENT_MODE", "local")
+    if mode == "local":
+        local_provider = load_provider(settings) if provider is None else provider
+        return LocalServer(8000 if port is None else port, local_provider)
+    if mode != "render":
+        raise ValueError("MVP_DEPLOYMENT_MODE must be local or render.")
+    if port is not None or provider is not None:
+        raise ValueError("Render takes its port from PORT and uses the built-in Demo provider.")
+    render = RenderSettings.from_env(settings)
+    demo = load_provider({"MVP_PROVIDER": "demo", "MVP_ENABLE_LIVE": "0"})
+    return LocalServer(render.port, demo, render=render)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run the Saree MVP on 127.0.0.1 only.")
-    parser.add_argument("--port", type=int, default=8000)
+    parser = argparse.ArgumentParser(description="Run the Saree MVP locally or in authenticated Render Demo mode.")
+    parser.add_argument("--port", type=int, help="Local port. Defaults to 8000.")
     args = parser.parse_args()
     try:
-        with make_server(args.port) as server:
-            print(f"Saree MVP: http://{_HOST}:{server.server_port}", flush=True)
+        server = make_server(args.port)
+    except ValueError as error:
+        parser.error(str(error))
+    except (OSError, OverflowError):
+        if os.environ.get("MVP_DEPLOYMENT_MODE") == "render":
+            parser.exit(1, "Could not start the Render Demo listener. Check PORT.\n")
+        port = 8000 if args.port is None else args.port
+        parser.exit(1, f"Could not start on 127.0.0.1:{port}. "
+                    "Stop the old MVP server if it is still running, or choose a free port.\n")
+    try:
+        with server:
+            url = (f"http://{_HOST}:{server.server_port}" if server.render is None else
+                   f"https://{server.render.hostname}")
+            print(f"Saree MVP: {url}", flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass
-    except (OSError, OverflowError):
-        parser.exit(1, f"Could not start on 127.0.0.1:{args.port}. "
-                       "Stop the old MVP server if it is still running, or choose a free port.\n")
 
 
 if __name__ == "__main__":

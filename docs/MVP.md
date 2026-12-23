@@ -20,6 +20,14 @@ Run `Invoke-RestMethod http://127.0.0.1:8000/api/status` from another PowerShell
 
 The server listens on `127.0.0.1` and requires matching Host and Origin headers. Use the numeric address it prints. Serve the UI and API from that same address and port. The API has no cross-origin allowlist.
 
+## Render Demo security
+
+The explicit `MVP_DEPLOYMENT_MODE=render` profile binds to `0.0.0.0` using Render's `PORT`. Startup requires the default `RENDER_EXTERNAL_HOSTNAME`, the shared Demo password and explicit offline Demo settings. Render terminates TLS and forwards HTTP to the service. The app checks the canonical Host and a single HTTPS proxy scheme header, and generation requires a single exact HTTPS Origin. The normal Fetch Metadata and request validation still apply. [Render proxy behavior](https://render.com/tutorials/web-service-vs-static-site/web-services) · [Deployment settings](../README.md#authenticated-render-demo)
+
+All HTTP routes require Basic authentication. The application checks credentials before reading an upload and requires explicit hosted-upload consent before decoding either image. The browser sends the credential through its built-in authentication prompt. Application logs omit request paths, headers and bodies. Responses use `no-store`, and uploads and results stay in request memory. The default Render TCP probe checks the listener without an HTTP endpoint.
+
+The first hosted deployment is for approved operators and fabricated fixtures. Render receives the test bytes. The only available provider returns the bundled sample illustration with no external generation.
+
 ## Boundaries and technology
 
 A single Python standard-library HTTP server serves plain HTML/CSS/JavaScript and a fixed same-origin JSON interface. Pillow decodes only JPEG/PNG under encoded bytes, edge and pixel limits, normalises orientation and creates clean bounded image bytes. The app uses at most two uploaded images, 7,000,000 bytes each, up to 4096 pixels per edge and 12 megapixels per file. It rejects unsupported file formats, extra images and drapes, malformed requests, unexpected browser origins and unsupported/oversized inputs. The server uses one active connection and has explicit body and outbound timeout handling. This is a local task server, with no DB, queue, customer account or cloud storage.

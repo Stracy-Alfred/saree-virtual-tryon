@@ -90,6 +90,7 @@ class ServerTests(unittest.TestCase):
             "notice": "Demo mode uses a sample illustration. Your uploads stay on this computer.",
         })
         self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["Referrer-Policy"], "no-referrer")
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertNotIn("Access-Control-Allow-Origin", headers)
 
