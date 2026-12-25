@@ -1,4 +1,4 @@
-"""Genlook REST adapter for the local try-on MVP."""
+"""Genlook REST adapter for the try-on MVP."""
 
 from email.message import Message
 from functools import partial
@@ -26,6 +26,7 @@ _GENERATION_ID = re.compile(r"[A-Za-z0-9_-]{1,256}")
 _LOGGER = logging.getLogger(__name__)
 _ERROR_BODY_BYTES = 4096
 _ERROR_BODY_SECONDS = 0.25
+_CREDITS_MESSAGE = "Genlook reports insufficient credits. Check the account balance in the Genlook dashboard."
 _STAGE_MESSAGES = {
     "customer_upload": "Genlook could not upload the customer photo. Check the photo before trying again.",
     "try_on_submission": "Genlook could not submit the try-on. Check the saree photo and the server diagnostic.",
@@ -115,6 +116,8 @@ class GenlookAdapter:
             if state == "FAILED":
                 code = _known_code(status.get("errorCode"))
                 _log_failure("generation_poll", None, code)
+                if code == "INSUFFICIENT_CREDITS":
+                    raise ProviderError(_CREDITS_MESSAGE, 402)
                 message = _actionable_message("generation_poll", code) or "Genlook could not complete the try-on."
                 raise ProviderError(message)
             if state not in ("PENDING", "PROCESSING"):
@@ -149,6 +152,8 @@ def _report_http_error(stage, deadline, error):
     # Storage errors may contain private data from the signed request.
     code = "UNKNOWN" if stage == "result_download" else _http_error_code(error, deadline)
     _log_failure(stage, error.code, code)
+    if stage != "result_download" and error.code == 402:
+        return _CREDITS_MESSAGE
     if stage != "result_download" and error.code in (401, 403):
         return None
     return _actionable_message(stage, code) or _STAGE_MESSAGES[stage]

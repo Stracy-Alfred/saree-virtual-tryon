@@ -26,13 +26,16 @@ const fakeImage = new Blob(["fixture"], { type: "image/png" });
 async function mount(status, {
   generateStatus = 200,
   generateBody = { demo: false, mime: "image/png", image: "eA==" },
+  generateRequest,
   refreshedStatus = status,
-  statusNetworkError = false
+  statusNetworkError = false,
+  timers = { setTimeout, clearTimeout }
 } = {}) {
   const calls = [];
   let nextUrl = 0;
   let nextStatus = status;
   const revoked = [];
+  const blobs = [];
   const elements = Object.fromEntries(ids.map((id) => {
     const element = {
       handlers: {}, dataset: {}, files: [], options: [], hidden: false,
@@ -48,9 +51,12 @@ async function mount(status, {
   vm.runInNewContext(source, {
     document: { getElementById: (id) => elements[id], createElement: () => ({}) },
     window: { addEventListener() {} },
-    File, Blob, AbortController, atob, btoa,
+    File, Blob, AbortController, atob, btoa, ...timers,
     URL: {
-      createObjectURL: () => "blob:fixture-" + (++nextUrl),
+      createObjectURL: (blob) => {
+        blobs.push(blob);
+        return "blob:fixture-" + (++nextUrl);
+      },
       revokeObjectURL: (url) => revoked.push(url)
     },
     fetch: async (url, options) => {
@@ -62,6 +68,7 @@ async function mount(status, {
         return { ok: true, json: async () => currentStatus };
       }
       if (url === "/api/generate") {
+        if (generateRequest) return generateRequest(options);
         return { ok: generateStatus === 200, status: generateStatus, json: async () => generateBody };
       }
       assert.match(url, /^\/demo-(person|saree)\.png$/);
@@ -69,7 +76,7 @@ async function mount(status, {
     }
   });
   await new Promise((resolve) => setImmediate(resolve));
-  return { elements, calls, revoked };
+  return { elements, calls, revoked, blobs };
 }
 
 function selectImages(elements) {
@@ -178,6 +185,77 @@ test("hosted Demo requires upload consent and keeps the sample workflow", async 
   selectImages(elements);
   assert.equal(elements.consent.checked, false);
   assert.equal(elements.generate.disabled, true);
+});
+
+test("hosted Genlook requires both-party consent and displays the provider result once", async () => {
+  const { elements, calls, blobs } = await mount({ ...genlookStatus, upload_consent: true }, {
+    generateBody: { demo: false, mime: "image/jpeg", image: "cHJvdmlkZXItaW1hZ2U=" }
+  });
+  selectImages(elements);
+  assert.match(elements["consent-text"].textContent, /both images.*Render and Genlook/);
+  await elements["studio-form"].handlers.submit(event);
+  assert.equal(submitted(calls).length, 0);
+  elements.consent.checked = true;
+  elements.consent.handlers.change();
+  await Promise.all([elements["studio-form"].handlers.submit(event), elements["studio-form"].handlers.submit(event)]);
+  assert.equal(submitted(calls).length, 1);
+  assert.equal(JSON.parse(submitted(calls)[0][1].body).consent, true);
+  assert.equal(elements["result-badge"].textContent, "AI visualisation");
+  assert.equal(elements.download.download, "saree-preview.jpg");
+  assert.equal(await blobs.at(-1).text(), "provider-image");
+  assert.equal(blobs.at(-1).type, "image/jpeg");
+});
+
+test("hosted Genlook errors and Demo-shaped responses never display a success", async () => {
+  for (const [status, body, message] of [
+    [402, { error: "Genlook reports insufficient credits." }, /insufficient credits/],
+    [502, { error: "Genlook could not complete the try-on." }, /could not complete/],
+    [504, { error: "Proxy timeout" }, /check the Genlook dashboard/i],
+    [200, { demo: true, mime: "image/png", image: "eA==" }, /did not return a valid preview/]
+  ]) {
+    const { elements, calls } = await mount({ ...genlookStatus, upload_consent: true }, {
+      generateStatus: status, generateBody: body
+    });
+    selectImages(elements);
+    elements.consent.checked = true;
+    elements.consent.handlers.change();
+    await elements["studio-form"].handlers.submit(event);
+    assert.equal(submitted(calls).length, 1);
+    assert.equal(elements["result-image"].hidden, true);
+    assert.equal(elements["result-status"].dataset.error, "true");
+    assert.match(elements["result-status"].textContent, message);
+  }
+});
+
+test("Genlook browser wait is bounded and a timeout never retries the POST", async () => {
+  let expire;
+  let cleared = false;
+  const { elements, calls } = await mount({ ...genlookStatus, upload_consent: true }, {
+    timers: {
+      setTimeout(callback, milliseconds) {
+        assert.equal(milliseconds, 120_000);
+        expire = callback;
+        return 1;
+      },
+      clearTimeout(id) { assert.equal(id, 1); cleared = true; }
+    },
+    generateRequest: ({ signal }) => new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("fixture aborted")), { once: true });
+    })
+  });
+  selectImages(elements);
+  elements.consent.checked = true;
+  elements.consent.handlers.change();
+  const generation = elements["studio-form"].handlers.submit(event);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(submitted(calls).length, 1);
+  expire();
+  await generation;
+  assert.equal(submitted(calls).length, 1);
+  assert.equal(submitted(calls)[0][1].signal.aborted, true);
+  assert.equal(cleared, true);
+  assert.equal(elements["result-image"].hidden, true);
+  assert.match(elements["result-status"].textContent, /check the Genlook dashboard/i);
 });
 
 test("demo samples, labelled download and local reset remain available", async () => {

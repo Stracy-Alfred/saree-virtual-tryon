@@ -214,7 +214,7 @@ def _read_response(request, deadline, limit, *, content_types=(), on_http_error=
             raise ProviderError(message or "The provider refused access. Check the server credentials and permissions.") from None
         if code == 402:
             raise ProviderError(
-                "The provider reports that payment is required. Check billing for the selected project.", 402
+                message or "The provider reports that payment is required. Check billing for the selected project.", 402
             ) from None
         if code == 429:
             raise ProviderError("The provider rate or quota limit was reached.", 429) from None

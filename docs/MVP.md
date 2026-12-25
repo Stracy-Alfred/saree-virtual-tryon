@@ -20,13 +20,15 @@ Run `Invoke-RestMethod http://127.0.0.1:8000/api/status` from another PowerShell
 
 The server listens on `127.0.0.1` and requires matching Host and Origin headers. Use the numeric address it prints. Serve the UI and API from that same address and port. The API has no cross-origin allowlist.
 
-## Render Demo security
+## Render security
 
-The explicit `MVP_DEPLOYMENT_MODE=render` profile binds to `0.0.0.0` using Render's `PORT`. Startup requires the default `RENDER_EXTERNAL_HOSTNAME`, the shared Demo password and explicit offline Demo settings. Render terminates TLS and forwards HTTP to the service. The app checks the canonical Host and a single HTTPS proxy scheme header, and generation requires a single exact HTTPS Origin. The normal Fetch Metadata and request validation still apply. [Render proxy behavior](https://render.com/tutorials/web-service-vs-static-site/web-services) · [Deployment settings](../README.md#authenticated-render-demo)
+The explicit `MVP_DEPLOYMENT_MODE=render` profile binds to `0.0.0.0` using Render's `PORT`. Startup requires the default `RENDER_EXTERNAL_HOSTNAME`, the shared access password, and either `demo` with `MVP_ENABLE_LIVE=0` or `genlook` with `MVP_ENABLE_LIVE=1` and a usable server-side key. Startup checks the key's format locally. Render terminates TLS and forwards HTTP to the service. The app checks the canonical Host and a single HTTPS proxy scheme header, and generation requires a single exact HTTPS Origin. The normal Fetch Metadata and request validation still apply. [Render proxy behavior](https://render.com/tutorials/web-service-vs-static-site/web-services) · [Deployment settings](../README.md#authenticated-render-demo)
 
 All HTTP routes require Basic authentication. The application checks credentials before reading an upload and requires explicit hosted-upload consent before decoding either image. The browser sends the credential through its built-in authentication prompt. Application logs omit request paths, headers and bodies. Responses use `no-store`, and uploads and results stay in request memory. The default Render TCP probe checks the listener without an HTTP endpoint.
 
-The first hosted deployment is for approved operators and fabricated fixtures. Render receives the test bytes. The only available provider returns the bundled sample illustration with no external generation.
+The hosted service is for approved operators and approved test fixtures. Demo returns the bundled illustration. In Genlook mode, consent names both Render and Genlook, and a successful response contains the validated provider image. The app keeps image buffers in request memory. Genlook's account retention applies after the transfer.
+
+The browser allows one active generation and stops waiting for Genlook after 120 seconds. The server retains the existing best-effort 90-second Genlook exchange budget. Hosted Genlook blocks matching normalized images and reference details for five minutes from the start of an attempt, including failed or timed-out attempts. The server keeps at most 256 keyed fingerprints in process memory and retains no image bytes in that guard. It is cleared on restart and is local to each instance. Before deliberately trying again after a timeout or disconnect, check the Genlook dashboard for the first request. Insufficient credits return an error with a balance check instruction. A failed generation leaves the preview empty. [Genlook errors](https://genlook.app/docs/tryon-api/errors)
 
 ## Boundaries and technology
 

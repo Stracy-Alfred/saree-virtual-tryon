@@ -290,6 +290,13 @@ The integrated run passed 68 fidelity tests, 51 MVP tests, 47 experiment-contrac
 - Local verification passed 63 MVP, 153 fidelity, 47 experiment-contract and 10 frontend tests. Playwright passed the hosted workflow through a simulated edge on loopback, including a 401 challenge, an actual browser Origin, consent, the Demo result, download and reset. The existing localhost browser fixture also passed generation and the mocked provider error. Neither browser workflow sent external requests.
 - Independent security review checked access, request validation, the consent boundary and both published Pillow wheel hashes. [Render setup](../README.md#authenticated-render-demo) documents the manual build and deployment settings. The Linux build and Render edge still require a smoke test after deployment approval.
 
+### Hosted Genlook preparation
+
+- Render still supports authenticated offline Demo. The hosted Genlook mode requires explicit live enablement and a locally validated server key before binding. Both hosted modes retain HTTPS Host and Origin validation and upload consent. The Genlook notice and consent name both Render and Genlook.
+- A bounded five-minute duplicate guard reserves matching hosted Genlook inputs before the existing adapter runs. The browser has a 120-second wait ceiling, and the existing 90-second provider budget remains in place. Insufficient credits, timeouts and invalid provider images produce errors with no fallback illustration.
+- The full run passed 71 MVP, 153 fidelity, 47 experiment-contract and 13 frontend tests. Independent review verified the hosted guards and the existing adapter path. Playwright verified consent, decoded provider fixture pixels, download, duplicate response, provider error and reset through a simulated Render edge. The localhost browser flow passed separately. No live Genlook request or credit use occurred.
+- Publication uses Render's documented skip marker, with no open GitHub pull request from the branch. [Manual rollout and settings](../README.md#enable-genlook-on-render) remain separate from this change. The existing Render deployment and the live hosted credit and retention settings remain to be verified.
+
 ## Next owner checkpoint
 
 The owner approved EXP-0.1 design, the completed H01–H12 local synthetic harness, and subsequently preparation/review of the [model-dependent execution packet](../experiments/FEASIBILITY_EXECUTION_PACKET.md). Both candidates and both compute routes remain gated. The next decision is the exact rights/runtime and route closure scope described in the [execution checklist](../experiments/EXECUTION_CHECKLIST.md). No model installation, photo capture, inference or spending starts without separate explicit scoped approvals and passed prerequisites.

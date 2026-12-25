@@ -1,6 +1,8 @@
 "use strict";
 
 const maxInputBytes = 7_000_000;
+const genlookWaitMs = 120_000;
+const genlookUnconfirmed = "The Genlook result could not be confirmed. Check the Genlook dashboard before submitting again.";
 const acceptedTypes = new Set(["image/jpeg", "image/png"]);
 const byId = (id) => document.getElementById(id);
 const ui = Object.fromEntries([
@@ -138,8 +140,8 @@ async function readStatus() {
       throw new Error("invalid status");
     }
     const demo = status.mode === "demo";
-    const hostedDemo = demo && status.upload_consent === true;
-    const requiresConsent = !demo || hostedDemo;
+    const hosted = status.upload_consent === true;
+    const requiresConsent = !demo || hosted;
     if (configuration?.mode !== status.mode || configuration?.requiresConsent !== requiresConsent || !status.ready) {
       ui.consent.checked = false;
     }
@@ -150,9 +152,10 @@ async function readStatus() {
     ui["mode-badge"].dataset.mode = status.ready && !demo ? "live" : "local";
     ui["sample-button"].hidden = !demo || !status.ready;
     ui["consent-row"].hidden = !requiresConsent || !status.ready;
-    ui["consent-text"].textContent = hostedDemo ? "I have permission to send both test images to the hosted Demo on Render." :
-      `I have permission to send both images${referenceNotes ? " and any selected saree details" : ""}` +
-      ` to ${status.provider_name} for this preview.`;
+    const sharedData = referenceNotes ? "both images and any selected saree details" : "both images";
+    const recipients = hosted && !demo ? `Render and ${status.provider_name}` : status.provider_name;
+    ui["consent-text"].textContent = hosted && demo ? "I have permission to send both test images to the hosted Demo on Render." :
+      `I have permission to send ${sharedData} to ${recipients} for this preview.`;
     ui["mode-note"].textContent = status.ready ? status.notice :
       (typeof status.message === "string" && status.message || "Provider setup is required.");
   } catch {
@@ -266,6 +269,8 @@ async function generate(event) {
     ? "Preparing the sample illustration…"
     : "Creating your preview. This may take a moment.";
   setStatus("Preview request in progress.");
+  let timer;
+  let timedOut = false;
   try {
     const [person, saree] = await Promise.all([
       toBase64(uploads.person.file), toBase64(uploads.saree.file)
@@ -279,6 +284,13 @@ async function generate(event) {
       payload.consent = true;
     }
     if (sentReferenceNotes) payload.reference_notes = notes;
+    if (mode === "genlook") {
+      job.sentToGenlook = true;
+      timer = setTimeout(() => {
+        timedOut = true;
+        job.controller.abort();
+      }, genlookWaitMs);
+    }
     const response = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -287,11 +299,12 @@ async function generate(event) {
       cache: "no-store"
     });
     if (active !== job) return;
+    if (mode === "genlook" && response.status === 504) throw new Error(genlookUnconfirmed);
     let result;
     try {
       result = await response.json();
     } catch {
-      throw new Error("The app received an unreadable response.");
+      throw new Error(job.sentToGenlook ? genlookUnconfirmed : "The app received an unreadable response.");
     }
     if (active !== job) return;
     if (response.status === 409) {
@@ -306,15 +319,18 @@ async function generate(event) {
   } catch (error) {
     if (active === job) {
       ui["stage-message"].textContent = "No preview is available.";
-      setStatus(error instanceof TypeError ? "The preview request lost its connection to the local server." :
+      setStatus(timedOut || (job.sentToGenlook && error instanceof TypeError) ? genlookUnconfirmed :
+        error instanceof TypeError ? "The preview request lost its connection to the local server." :
         (error instanceof Error && error.message || "Something went wrong while generating the preview."), true);
     }
   } finally {
+    if (timer !== undefined) clearTimeout(timer);
     finish(job);
   }
 }
 
 function resetSession(showStatus = true) {
+  const genlookMayContinue = active?.sentToGenlook;
   if (active) active.controller.abort();
   active = null;
   ui["result-panel"].setAttribute("aria-busy", "false");
@@ -322,7 +338,8 @@ function resetSession(showStatus = true) {
   setUpload("person", null);
   setUpload("saree", null);
   clearResult();
-  if (showStatus) setStatus("Session cleared.");
+  if (showStatus) setStatus(genlookMayContinue ? "Session cleared. Check the Genlook dashboard for the submitted request." :
+    "Session cleared.");
   updateControls();
 }
 

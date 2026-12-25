@@ -158,6 +158,16 @@ class GenlookTests(unittest.TestCase):
         self.assertEqual([request.full_url for request in self.requests()],
                          [API_BASE + "/images/upload", API_BASE + "/try-on"])
 
+    def test_credit_failure_in_polling_returns_safe_action_and_stops(self):
+        self.set_replies(status("FAILED", errorCode="INSUFFICIENT_CREDITS",
+                                errorMessage="private fixture provider details"))
+        with self.assertLogs("mvp.genlook", level="WARNING"), self.assertRaises(ProviderError) as caught:
+            self.generate()
+        self.assertEqual(caught.exception.status, 402)
+        self.assertIn("Check the account balance", str(caught.exception))
+        self.assertNotIn("private fixture provider details", str(caught.exception))
+        self.assertEqual([request.get_method() for request in self.requests()], ["POST", "POST", "GET"])
+
     def test_bad_upload_reply_stops_before_try_on(self):
         for bad_reply in ([], {}, {"imageId": 20}, {"imageId": ""}, b"{invalid json"):
             with self.subTest(bad_reply=bad_reply):

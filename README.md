@@ -99,7 +99,7 @@ After deployment approval, configure a Render **Web Service** using the reposito
 **Build command**
 
 ```sh
-python -m pip install --only-binary=:all: --require-hashes -r deploy/render-requirements.txt && MVP_DEPLOYMENT_MODE=local python -B -m unittest discover -s tests/mvp -q
+python -m pip install --only-binary=:all: --require-hashes -r deploy/render-requirements.txt && MVP_DEPLOYMENT_MODE=local MVP_PROVIDER=demo MVP_ENABLE_LIVE=0 GENLOOK_API_KEY= python -B -m unittest discover -s tests/mvp -q
 ```
 
 **Start command**
@@ -119,7 +119,23 @@ python -B -m mvp.server
 
 The hosted install uses a separate [hashed Pillow pin](deploy/render-requirements.txt) and runs the MVP checks during the build. Open the assigned **HTTPS** URL and sign in through the browser prompt as `demo`. Share the password with approved operators through your password manager. Leave all AI-provider credentials unset. Use the supplied demo illustrations or approved fabricated fixtures and confirm permission before submitting the images. [Render TLS](https://render.com/docs/tls) · [Environment defaults](https://render.com/docs/environment-variables) · [Python version](https://render.com/docs/python-version) · [Pillow release](https://pypi.org/project/pillow/13.0.0/)
 
-After the first approved deployment, verify that a fresh browser prompts for credentials, an unauthenticated API request is denied, and an authorized operator can load the sample images, confirm consent, generate the labelled illustration, download it and clear the session. Confirm `/api/status` reports Demo, HTTP redirects to HTTPS at Render, and the service logs contain no credentials or image data. Pause the service if any check fails. The shared password and single-request server scope this setup to a private-access demonstration. Use a separate production and data-handling review before accepting customer photographs. [Hosted request controls](docs/MVP.md#render-demo-security)
+After an approved deployment, verify that a fresh browser prompts for credentials, an unauthenticated API request is denied, and an authorized operator can load the sample images, confirm consent, generate the labelled illustration, download it and clear the session. Confirm `/api/status` reports Demo, HTTP redirects to HTTPS at Render, and the service logs contain no credentials or image data. Pause the service if any check fails. The shared password and single-request server scope this setup to a private-access demonstration. Use a separate production and data-handling review before accepting customer photographs. [Hosted request controls](docs/MVP.md#render-security)
+
+### Enable Genlook on Render
+
+For a later approved manual rollout, use the same authenticated service, build/start commands, and default TCP health check. Keep Auto-Deploy off and use one instance. In the service's **Environment** settings, add the approved Genlook key and change both provider settings together. Choose **Save only** to keep the current deployment running. Then manually deploy the approved feature-branch commit that supports Genlook. [Render environment settings](https://render.com/docs/configure-environment-variables#setting-environment-variables) · [Manual deploys](https://render.com/docs/deploys#manual-deploys)
+
+| Environment variable | Hosted Genlook value |
+|---|---|
+| `MVP_DEPLOYMENT_MODE` | `render` |
+| `MVP_PROVIDER` | `genlook` |
+| `MVP_ENABLE_LIVE` | `1` |
+| `GENLOOK_API_KEY` | Approved key entered in the service's server environment |
+| `MVP_RENDER_PASSWORD` | Existing shared access password for username `demo` |
+| `PYTHON_VERSION` | `3.13.18` |
+| `PORT`, `RENDER_EXTERNAL_HOSTNAME` | Render-supplied defaults |
+
+Verify the authenticated `/api/status` reports `genlook` and `ready: true`. Before a separately approved live smoke test, verify the account balance, billing and retention, and permission for the test images to reach both Render and Genlook. After a timeout, disconnect, or duplicate warning, reconcile the original job in the Genlook dashboard before resubmitting. To return to Demo during an approved rollout, set `MVP_PROVIDER=demo` and `MVP_ENABLE_LIVE=0`, remove the Genlook key, and deploy the updated settings. [Genlook request and data handling](docs/MVP.md#genlook-request-and-result-handling)
 
 Start with [AGENTS.md](AGENTS.md) for mandatory engineering rules.
 

@@ -2,14 +2,16 @@
 
 import argparse
 import base64
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from hashlib import sha256
+from hmac import digest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
 import re
-from secrets import compare_digest
+from secrets import compare_digest, token_bytes
 import socket
 import time
 
@@ -30,6 +32,8 @@ _MAX_BODY = 2 * MAX_UPLOAD_ENCODED + 1024
 _SOCKET_TIMEOUT = 5
 _BODY_DEADLINE = 10
 _MAX_REQUEST_HEADERS = 16_384
+_GENLOOK_DUPLICATE_SECONDS = 300
+_MAX_RECENT_GENLOOK_REQUESTS = 256
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; "
     "img-src 'self' blob: data:; connect-src 'self'; "
@@ -51,8 +55,10 @@ class RenderSettings:
 
     @classmethod
     def from_env(cls, settings):
-        if settings.get("MVP_PROVIDER") != "demo" or settings.get("MVP_ENABLE_LIVE") != "0":
-            raise ValueError("Render requires MVP_PROVIDER=demo and MVP_ENABLE_LIVE=0.")
+        selection = (settings.get("MVP_PROVIDER"), settings.get("MVP_ENABLE_LIVE"))
+        if selection not in (("demo", "0"), ("genlook", "1")):
+            raise ValueError("Render requires MVP_PROVIDER=demo with MVP_ENABLE_LIVE=0, "
+                             "or MVP_PROVIDER=genlook with MVP_ENABLE_LIVE=1.")
         port = settings.get("PORT", "")
         if not re.fullmatch(r"[0-9]{1,5}", port) or not 1 <= int(port) <= 65535:
             raise ValueError("Render requires a valid PORT.")
@@ -89,7 +95,26 @@ class LocalServer(HTTPServer):
     def __init__(self, port, provider, *, render=None):
         self.provider = provider
         self.render = render
+        self._request_key = token_bytes(32)
+        self._recent_genlook_requests = OrderedDict()
         super().__init__((_HOST if render is None else "0.0.0.0", port), LocalHandler)
+
+    def reserve_genlook_request(self, person, saree, reference_description):
+        if self.render is None or self.provider.mode != "genlook":
+            return
+        inputs = sha256(person).digest() + sha256(saree).digest() + (reference_description or "").encode("utf-8")
+        fingerprint = digest(self._request_key, inputs, "sha256")
+        now = time.monotonic()
+        recent = self._recent_genlook_requests
+        # This HTTPServer processes requests serially. Keep only bounded, expiring fingerprints.
+        while recent and next(iter(recent.values())) <= now:
+            recent.popitem(last=False)
+        if fingerprint in recent:
+            raise RequestError("A matching Genlook request was started recently. "
+                               "Check the Genlook dashboard before submitting again.", 409)
+        if len(recent) >= _MAX_RECENT_GENLOOK_REQUESTS:
+            raise RequestError("Hosted Genlook is temporarily at its request limit. Try again in a few minutes.", 429)
+        recent[fingerprint] = now + _GENLOOK_DUPLICATE_SECONDS
 
     def server_bind(self):
         # On Windows SO_REUSEADDR can let a second listener share an active port.
@@ -147,7 +172,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             self._json(403, {"error": "Use the Render HTTPS address."})
             return False
         if render is not None and not render.authorizes(self.headers.get_all("Authorization", [])):
-            self._json(401, {"error": "Sign in to the hosted Demo."})
+            self._json(401, {"error": "Sign in to the hosted app."})
             return False
         return True
 
@@ -179,7 +204,11 @@ class LocalHandler(BaseHTTPRequestHandler):
         if self.path == "/api/status":
             name, notice = PROVIDER_DETAILS.get(provider.mode, ("Unavailable", "Provider unavailable."))
             if self.server.render is not None:
-                notice = "Use demo images or approved test fixtures. Inputs are processed on Render for a sample illustration."
+                if provider.mode == "genlook":
+                    notice = ("Render sends both uploads to Genlook for AI processing. "
+                              "Use approved test images. Nivi draping from one undraped saree photo is unverified.")
+                else:
+                    notice = "Use demo images or approved test fixtures. Inputs are processed on Render for a sample illustration."
             status = {
                 "mode": provider.mode,
                 "ready": provider.ready,
@@ -223,6 +252,7 @@ class LocalHandler(BaseHTTPRequestHandler):
                     raise RequestError(str(err), 400) from None
             person = normalize_upload(body.pop("person"), "person")
             saree = normalize_upload(body.pop("saree"), "saree")
+            self.server.reserve_genlook_request(person, saree, reference_description)
             if reference_description is None:
                 output, mime = provider.generate(person, saree)
             else:
@@ -287,7 +317,9 @@ class LocalHandler(BaseHTTPRequestHandler):
             raise RequestError("The processing mode changed. Refresh the page and try again.", 409)
         if payload.get("consent") is not True:
             if self.server.render is not None:
-                raise RequestError("Confirm permission to send both images to the hosted Demo.", 400)
+                message = ("Confirm permission to send both images through Render to Genlook." if provider_mode == "genlook"
+                           else "Confirm permission to send both images to the hosted Demo.")
+                raise RequestError(message, 400)
             if provider_mode != "demo" or "consent" in payload:
                 raise RequestError("Confirm permission to send both photos to the selected provider.", 400)
         return payload
@@ -302,14 +334,16 @@ def make_server(port=None, provider=None, *, env=None):
     if mode != "render":
         raise ValueError("MVP_DEPLOYMENT_MODE must be local or render.")
     if port is not None or provider is not None:
-        raise ValueError("Render takes its port from PORT and uses the built-in Demo provider.")
+        raise ValueError("Render takes its port from PORT and its provider from the environment.")
     render = RenderSettings.from_env(settings)
-    demo = load_provider({"MVP_PROVIDER": "demo", "MVP_ENABLE_LIVE": "0"})
-    return LocalServer(render.port, demo, render=render)
+    hosted_provider = load_provider(settings)
+    if not hosted_provider.ready:
+        raise ValueError("Render Genlook requires a valid server-side GENLOOK_API_KEY.")
+    return LocalServer(render.port, hosted_provider, render=render)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run the Saree MVP locally or in authenticated Render Demo mode.")
+    parser = argparse.ArgumentParser(description="Run the Saree MVP locally or in authenticated Render mode.")
     parser.add_argument("--port", type=int, help="Local port. Defaults to 8000.")
     args = parser.parse_args()
     try:
@@ -318,7 +352,7 @@ def main():
         parser.error(str(error))
     except (OSError, OverflowError):
         if os.environ.get("MVP_DEPLOYMENT_MODE") == "render":
-            parser.exit(1, "Could not start the Render Demo listener. Check PORT.\n")
+            parser.exit(1, "Could not start the Render listener. Check PORT.\n")
         port = 8000 if args.port is None else args.port
         parser.exit(1, f"Could not start on 127.0.0.1:{port}. "
                     "Stop the old MVP server if it is still running, or choose a free port.\n")
